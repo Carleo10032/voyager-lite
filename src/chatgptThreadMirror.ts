@@ -383,7 +383,6 @@ function observeContainerResize(container: HTMLElement, onResize: () => void): v
   }
 }
 
-let scheduleMirror: (() => void) | null = null;
 let flushMirror: (() => void) | null = null;
 
 function publishThread(
@@ -519,7 +518,6 @@ export function installThreadMirror(): ThreadMirrorHandle | null {
     if (!enabled || destroyed || scheduledTimer !== null) return;
     scheduledTimer = window.setTimeout(run, SYNC_DELAY_MS);
   };
-  scheduleMirror = schedule;
   flushMirror = run;
 
   const isOwnMutation = (m: MutationRecord): boolean => {
@@ -596,7 +594,6 @@ export function installThreadMirror(): ThreadMirrorHandle | null {
     enabled = false;
     stopRunning();
     window.removeEventListener('message', onControlMessage);
-    scheduleMirror = null;
     flushMirror = null;
     delete scope.__voyagerLiteThreadMirrorInstalled;
   };

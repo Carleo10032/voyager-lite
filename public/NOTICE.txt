@@ -16,7 +16,7 @@ platform colors, navigation and focus fixes. See UPSTREAM.md
 in the source distribution. Original Voyager icons are retained.
 
 Third-party runtime/style notices are included in licenses/:
-React, React DOM, class-variance-authority, clsx, tailwind-merge, Tailwind CSS,
+React, React DOM, clsx, tailwind-merge, Tailwind CSS,
 and lucide-react. Each retains its respective license and copyright notices.
 
 1.0.3: arrow-key defaults with double Left/Right endpoint navigation,

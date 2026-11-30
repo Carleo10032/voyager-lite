@@ -52,7 +52,6 @@ function isPendingTurn(siteId: string, element: HTMLElement): boolean {
 }
 
 class CatalogTimelineTurnSource implements TimelineTurnSource {
-  readonly navigation = 'virtualized';
   get root(): HTMLElement | null {
     return document.body;
   }
@@ -368,7 +367,7 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
   read(previous: TimelineMarker[]): TimelineTurnSnapshot {
     this.lastMirrorTurnsChanged = false;
     const scope = this.activeScope();
-    if (!scope) return { markers: [], mountedCount: 0 };
+    if (!scope) return { markers: [] };
     const isRendered = renderedCheck();
     const selector = this.config.turnSelector;
     const domElements = Array.from(scope.querySelectorAll<HTMLElement>(selector)).filter(isRendered);
@@ -553,7 +552,7 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
       center: marker.center,
       measuredAt: marker.measuredAt,
     }));
-    return { markers, mountedCount: mounted.length };
+    return { markers };
   }
 
   private assistantSummaries(

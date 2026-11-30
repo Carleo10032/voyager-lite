@@ -3,8 +3,6 @@
 @source './popup.tsx';
 @source '../vendor/pages/popup/components';
 @source '../vendor/components';
-/* Keep omitted upstream settings out of the layout even with utility display classes. */
-[hidden] { display: none !important; }
 
 /* Extension popup sizing needs an intrinsic pixel width, not a viewport-relative cap. */
 html, body { width: 340px; min-width: 340px; max-width: 340px; overflow-x: hidden; }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.4.1 — 2026-11-30
+
+- Replace the binary popup dark-mode button with a three-way theme selector (`浅色` / `深色` / `跟随设备`, defaulting to `跟随设备`) that follows system `prefers-color-scheme` changes live when set to device mode.
+- Clean up remaining dead code and unused assets: remove write-only `scheduleMirror` in `chatgptThreadMirror.ts`, unused `--gv-pm-brand-fg` / `--gv-pm-brand-fg-default` CSS variables and `data-gv-platform` attribute, unused `data-supported` popup attribute and `[hidden]` CSS rule, unused `--animate-spin-slow` keyframe/token, unread `TimelineTurnSnapshot.mountedCount` / `TimelineTurnSource.navigation` adapter fields, and unused `vendor/components/ui/button.tsx` + `class-variance-authority` dependency.
+
 ## 3.4.0 — 2026-11-30
 
 - Remove remaining dead code across `content.js`, `background.js`, `popup.js`, `popup.css`, and source modules: unused cloud/sync star methods and modules (`starSyncPayload.ts`, `starAccountRoute.ts`, `sync.ts`, `starredLookup.ts`, `canonicalHash.ts`, `browser.ts`), unreachable legacy conversation-ID star matching and `reconcile`/`getAll` paths, unreachable non-virtualized timeline navigation/layout/tooltip branches, legacy `ScrollMode`/`compactView` remnants, unused `SakuraScene.getParticleCount()`, unused `Card*` exports, and unused CSS tokens/rules.

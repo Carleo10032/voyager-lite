@@ -80,7 +80,6 @@ function Popup(){
   },[]);
 
   useEffect(()=>{
-    document.documentElement.dataset.supported=detectedSite ? 'true' : 'false';
     const brandSite=activeSite ?? detectedSite ?? sites[0];
     const update=()=>{
       setDark(document.documentElement.classList.contains('dark'));

@@ -1,7 +1,6 @@
 /* Extracted Voyager theme tokens (GPL-3.0); timeline only. */
 :root {
   --gv-pm-brand-default: oklch(0.601 0.1 140);
-  --gv-pm-brand-fg-default: #ffffff;
   --timeline-dot-color: #94a3b8;
   --timeline-dot-active-color: var(--gv-pm-brand, var(--gv-pm-brand-default));
   --timeline-star-color: #f59e0b;
@@ -25,7 +24,6 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --gv-pm-brand-default: oklch(0.773 0.091 126);
-    --gv-pm-brand-fg-default: #1f2a24;
     --timeline-dot-color: #475569;
     --timeline-dot-active-color: var(--gv-pm-brand, var(--gv-pm-brand-default));
     --timeline-star-color: #f59e0b;
@@ -38,7 +36,6 @@
 /* Theme support - Overrides system preferences on supported sites */
 html[data-gv-scheme='dark'] {
   --gv-pm-brand-default: oklch(0.773 0.091 126);
-  --gv-pm-brand-fg-default: #1f2a24;
   --timeline-dot-color: #475569;
   --timeline-dot-active-color: var(--gv-pm-brand, var(--gv-pm-brand-default));
   --timeline-star-color: #f59e0b;
@@ -49,7 +46,6 @@ html[data-gv-scheme='dark'] {
 
 html[data-gv-scheme='light'] {
   --gv-pm-brand-default: oklch(0.601 0.1 140);
-  --gv-pm-brand-fg-default: #ffffff;
   --timeline-dot-color: #94a3b8;
   --timeline-dot-active-color: var(--gv-pm-brand, var(--gv-pm-brand-default));
   --timeline-star-color: #f59e0b;

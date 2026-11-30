@@ -1,54 +1,61 @@
+/* Modified for Voyager Lite on 2026-11-30. See UPSTREAM.md for provenance and changes. */
 import React, { useCallback, useEffect, useState } from 'react';
 
+export type ThemeMode = 'light' | 'dark' | 'system';
+
+const THEME_STORAGE_KEY = 'themeMode';
+
+function readStoredThemeMode(): ThemeMode {
+  const saved = localStorage.getItem(THEME_STORAGE_KEY);
+  if (saved === 'light' || saved === 'dark' || saved === 'system') {
+    return saved;
+  }
+  return 'system';
+}
+
+function getSystemDark(): boolean {
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
 export function useDarkMode() {
-  const [isDark, setIsDark] = useState(() => {
-    // Check saved preference first
-    const saved = localStorage.getItem('darkMode');
-    if (saved !== null) {
-      return saved === 'true';
-    }
-    // Fall back to system preference
-    return window.matchMedia('(prefers-color-scheme: dark)').matches;
-  });
+  const [themeMode, setThemeModeState] = useState<ThemeMode>(readStoredThemeMode);
+  const [systemDark, setSystemDark] = useState<boolean>(getSystemDark);
+
+  const isDark = themeMode === 'system' ? systemDark : themeMode === 'dark';
 
   useEffect(() => {
-    // Apply dark class to document
     document.documentElement.classList.toggle('dark', isDark);
-
-    // Save preference
-    localStorage.setItem('darkMode', String(isDark));
   }, [isDark]);
 
   // Listen for system preference changes
   useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
     const handleChange = (e: MediaQueryListEvent) => {
-      // Only auto-switch if user hasn't set a preference
-      const saved = localStorage.getItem('darkMode');
-      if (saved === null) {
-        setIsDark(e.matches);
-      }
+      setSystemDark(e.matches);
     };
 
     mediaQuery.addEventListener('change', handleChange);
     return () => mediaQuery.removeEventListener('change', handleChange);
   }, []);
 
-  const toggleDarkMode = useCallback(
-    (event?: React.MouseEvent) => {
-      const newIsDark = !isDark;
+  const setThemeMode = useCallback(
+    (nextMode: ThemeMode, event?: React.MouseEvent) => {
+      if (nextMode === themeMode) return;
+
+      const nextIsDark = nextMode === 'system' ? getSystemDark() : nextMode === 'dark';
 
       const applyTheme = () => {
-        document.documentElement.classList.toggle('dark', newIsDark);
-        localStorage.setItem('darkMode', String(newIsDark));
-        setIsDark(newIsDark);
+        document.documentElement.classList.toggle('dark', nextIsDark);
+        localStorage.setItem(THEME_STORAGE_KEY, nextMode);
+        setThemeModeState(nextMode);
       };
 
-      // Skip animation if no event, no View Transition API, or user prefers reduced motion
+      // Skip animation if the visual theme didn't change, no event, no View Transition API, or reduced motion
       const startViewTransition = (
         document as { startViewTransition?: (cb: () => void) => { ready: Promise<void> } }
       ).startViewTransition;
       if (
+        nextIsDark === isDark ||
         !event ||
         !startViewTransition ||
         window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -79,8 +86,8 @@ export function useDarkMode() {
         );
       });
     },
-    [isDark],
+    [isDark, themeMode],
   );
 
-  return { isDark, toggleDarkMode };
+  return { themeMode, setThemeMode };
 }

@@ -1,9 +1,9 @@
+/* Modified for Voyager Lite on 2026-11-30. See UPSTREAM.md for provenance and changes. */
 import type { TimelineStoragePolicy } from './TimelineStoragePolicy';
 import type { TimelineMarker } from './types';
 
 export interface TimelineTurnSnapshot {
   readonly markers: TimelineMarker[];
-  readonly mountedCount: number;
 }
 
 export interface LiveNavigationTarget {
@@ -15,7 +15,6 @@ export interface LiveNavigationTarget {
 export interface TimelineTurnSource {
   readonly root: HTMLElement | null;
   readonly anchor: HTMLElement | null;
-  readonly navigation: 'virtualized';
   initialize(signal: AbortSignal): Promise<boolean>;
   read(previous: TimelineMarker[]): TimelineTurnSnapshot;
   resolveLiveTarget?(hostTurnId: string): LiveNavigationTarget | null;

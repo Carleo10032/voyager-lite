@@ -37,9 +37,7 @@ export function startTheme(site: Site) {
     scheme ??= media.matches ? 'dark' : 'light';
     const html=document.documentElement;
     html.dataset.gvScheme=scheme;
-    html.dataset.gvPlatform=site.siteId;
     html.style.setProperty('--gv-pm-brand',brandFor(site,scheme==='dark'));
-    html.style.setProperty('--gv-pm-brand-fg',scheme==='dark'?'#151515':'#ffffff');
     html.style.setProperty('--lite-brand-soft',softBrandFor(site,scheme==='dark')); 
   };
   const observer = new MutationObserver(update);
