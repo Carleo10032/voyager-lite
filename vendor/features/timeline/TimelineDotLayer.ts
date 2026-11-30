@@ -4,19 +4,9 @@ import type { TimelineStyle } from '@/core/types/common';
 import { denseMarkerOffsets, RULER_TICK_WIDTHS } from './denseMarkerLayout';
 import type { DotElement, TimelineMarker } from './types';
 
-/** Owns measured marker positions and keyed dot/tick rendering. */
+/** Owns keyed dot/tick rendering and ruler hover wave geometry. */
 export class TimelineDotLayer {
-  contentHeight = 0;
-
-  yPositions: number[] = [];
-
-  markerTops: number[] = [];
-
-  private usePixelTop = false;
-
-  private _cssVarTopSupported: boolean | null = null;
   private readonly dots = new Map<string, DotElement>();
-  private normalizedPositions: number[] = [];
   private bar: HTMLElement | null = null;
   private track: HTMLElement | null = null;
   private content: HTMLElement | null = null;
@@ -27,42 +17,9 @@ export class TimelineDotLayer {
     private readonly getMarkers: () => TimelineMarker[],
     private readonly options: {
       getStyle: () => TimelineStyle;
-      getViewport: () => HTMLElement | null;
       getActiveId: () => string | null;
     },
   ) {}
-
-  measureMarkerTops(elements: HTMLElement[]): void {
-    this.markerTops = this.computeElementTopsInScrollContainer(elements);
-  }
-
-  private computeElementTopsInScrollContainer(elements: HTMLElement[]): number[] {
-    if (!this.scrollContainer || elements.length === 0) return [];
-
-    const containerRect = this.scrollContainer.getBoundingClientRect();
-    const scrollTop = this.scrollContainer.scrollTop;
-
-    const first = elements[0];
-    const firstOffsetParent = first.offsetParent;
-    const firstOffsetTop = first.offsetTop;
-    const firstTop = first.getBoundingClientRect().top - containerRect.top + scrollTop;
-
-    const sameOffsetParent =
-      firstOffsetParent !== null && elements.every((el) => el.offsetParent === firstOffsetParent);
-
-    const tops = elements.map((el) => {
-      if (sameOffsetParent) {
-        return firstTop + (el.offsetTop - firstOffsetTop);
-      }
-      return el.getBoundingClientRect().top - containerRect.top + scrollTop;
-    });
-
-    for (let i = 1; i < tops.length; i++) {
-      if (tops[i] < tops[i - 1]) return [];
-    }
-
-    return tops;
-  }
 
   mount(bar: HTMLElement, track: HTMLElement, content: HTMLElement): void {
     this.bar = bar;
@@ -99,115 +56,8 @@ export class TimelineDotLayer {
   private get markers() {
     return this.getMarkers();
   }
-  private get scrollContainer() {
-    return this.options.getViewport();
-  }
   private get activeTurnId() {
     return this.options.getActiveId();
-  }
-
-  private getCSSVarNumber(el: Element, name: string, fallback: number): number {
-    const v = getComputedStyle(el).getPropertyValue(name).trim();
-    const n = parseFloat(v);
-    return Number.isFinite(n) ? n : fallback;
-  }
-
-  private getTrackPadding(): number {
-    return this.bar ? this.getCSSVarNumber(this.bar, '--timeline-track-padding', 12) : 12;
-  }
-
-  private getMinGap(): number {
-    return this.bar ? this.getCSSVarNumber(this.bar, '--timeline-min-gap', 12) : 12;
-  }
-
-  private detectCssVarTopSupport(pad: number, usableC: number): boolean {
-    try {
-      const test = document.createElement('button');
-      test.className = 'timeline-dot';
-      test.style.visibility = 'hidden';
-      test.setAttribute('aria-hidden', 'true');
-      test.style.setProperty('--n', '0.5');
-      this.content!.appendChild(test);
-      const cs = getComputedStyle(test);
-      const px = parseFloat(cs.top || '');
-      test.remove();
-      const expected = pad + 0.5 * usableC;
-      return Number.isFinite(px) && Math.abs(px - expected) <= 2;
-    } catch {
-      return false;
-    }
-  }
-
-  layout(): void {
-    if (!this.bar || !this.content) return;
-    const H = this.bar.clientHeight || 0;
-    const pad = this.getTrackPadding();
-    const minGap = this.getMinGap();
-    const N = this.markers.length;
-    const desired = Math.max(H, N > 0 ? 2 * pad + Math.max(0, N - 1) * minGap : H);
-    this.contentHeight = Math.ceil(desired);
-    this.content.style.height = `${this.contentHeight}px`;
-
-    const usableC = Math.max(1, this.contentHeight - 2 * pad);
-    const desiredY = this.computeDesiredY(pad, usableC);
-    const adjusted = this.applyMinGap(desiredY, pad, pad + usableC, minGap);
-    this.yPositions = adjusted;
-
-    for (let i = 0; i < N; i++) {
-      const n = (adjusted[i] - pad) / usableC;
-      this.normalizedPositions[i] = Math.max(0, Math.min(1, n));
-      const dot = this.dots.get(this.markers[i].id);
-      if (dot && !this.usePixelTop) {
-        dot.style.setProperty('--n', String(this.normalizedPositions[i]));
-      }
-    }
-    if (this._cssVarTopSupported === null) {
-      this._cssVarTopSupported = this.detectCssVarTopSupport(pad, usableC);
-      this.usePixelTop = !this._cssVarTopSupported;
-    }
-  }
-
-  private computeDesiredY(pad: number, usableC: number): number[] {
-    const N = this.markers.length;
-    if (N === 0) return [];
-    let minN = Infinity;
-    let maxN = -Infinity;
-    for (let i = 0; i < N; i++) {
-      const n = this.markers[i].baseN;
-      if (n < minN) minN = n;
-      if (n > maxN) maxN = n;
-    }
-    const range = maxN - minN;
-    const out = new Array<number>(N);
-    for (let i = 0; i < N; i++) {
-      const normalized = range > 0 ? (this.markers[i].baseN - minN) / range : i / Math.max(1, N - 1);
-      out[i] = pad + normalized * usableC;
-    }
-    return out;
-  }
-
-  private applyMinGap(positions: number[], minTop: number, maxTop: number, gap: number): number[] {
-    const n = positions.length;
-    if (n === 0) return positions;
-
-    const out = positions.slice();
-    out[0] = Math.max(minTop, Math.min(positions[0], maxTop));
-    for (let i = 1; i < n; i++) {
-      out[i] = Math.max(positions[i], out[i - 1] + gap);
-    }
-
-    if (out[n - 1] > maxTop) {
-      out[n - 1] = maxTop;
-      for (let i = n - 2; i >= 0; i--) {
-        out[i] = Math.min(out[i], out[i + 1] - gap);
-      }
-    }
-
-    for (let i = 0; i < n; i++) {
-      if (out[i] < minTop) out[i] = minTop;
-      if (out[i] > maxTop) out[i] = maxTop;
-    }
-    return out;
   }
 
   private syncHoveredRulerDot(target: EventTarget | null): void {

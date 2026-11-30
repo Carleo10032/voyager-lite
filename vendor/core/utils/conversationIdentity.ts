@@ -1,3 +1,4 @@
+/* Modified for Voyager Lite on 2026-11-30. See UPSTREAM.md for provenance and changes. */
 import { hashString } from './hash';
 
 const DEFAULT_BASE_URL = 'https://gemini.google.com';
@@ -30,14 +31,6 @@ function stripAccountSlotPrefix(pathname: string): string {
   return pathname.replace(/^\/u\/\d+(?=\/)/, '');
 }
 
-export function extractRouteUserIdFromUrl(url: string): string | null {
-  try {
-    return new URL(url).pathname.match(/^\/u\/(\d+)\//)?.[1] ?? null;
-  } catch {
-    return null;
-  }
-}
-
 export function extractConversationIdFromUrl(input: string): string | null {
   const parsed = parseUrl(input);
   const pathname = parsed ? parsed.pathname : String(input || '');
@@ -50,7 +43,7 @@ export function extractConversationIdFromUrl(input: string): string | null {
   return gemMatch?.[1] || null;
 }
 
-export function normalizeConversationUrl(input: string): string {
+function normalizeConversationUrl(input: string): string {
   const parsed = parseUrl(input);
   if (!parsed) {
     const raw = stripAccountSlotPrefix(
@@ -65,11 +58,7 @@ export function normalizeConversationUrl(input: string): string {
   return `${parsed.origin}${stripAccountSlotPrefix(normalizePathname(parsed.pathname))}`;
 }
 
-export function isSameConversationRoute(left: string, right: string): boolean {
-  return normalizeConversationUrl(left) === normalizeConversationUrl(right);
-}
-
-export function buildRouteConversationIdFromUrl(input: string): string {
+function buildRouteConversationIdFromUrl(input: string): string {
   const parsed = parseUrl(input);
   if (!parsed) {
     return `gemini:${hashString(normalizeConversationUrl(input))}`;
@@ -85,13 +74,4 @@ export function buildConversationIdFromUrl(input: string): string {
   }
 
   return buildRouteConversationIdFromUrl(input);
-}
-
-export function buildLegacyConversationIdFromUrl(input: string): string {
-  const parsed = parseUrl(input);
-  if (!parsed) {
-    return `gemini:${hashString(String(input || ''))}`;
-  }
-
-  return `gemini:${hashString(`${parsed.host}${parsed.pathname}${parsed.search}`)}`;
 }

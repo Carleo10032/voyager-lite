@@ -116,7 +116,7 @@ test('readSettings preserves legacy liteTimeline/liteStyle/liteSide fallbacks wi
   });
 });
 
-test('star account routes preserve account slots without a folder transfer dependency', async () => {
+test('conversation identity preserves Gemini account-slot URL normalization', async () => {
   const acctBundle = await build({
     entryPoints: ['vendor/core/utils/conversationIdentity.ts'],
     bundle: true,
@@ -131,8 +131,8 @@ test('star account routes preserve account slots without a folder transfer depen
   const acctCtx = vm.createContext({ module: { exports: {} }, URL });
   acctCtx.exports = acctCtx.module.exports;
   vm.runInContext(code, acctCtx);
-  const { extractRouteUserIdFromUrl } = acctCtx.module.exports;
-  assert.equal(extractRouteUserIdFromUrl('https://gemini.google.com/u/2/app/abc'), '2');
-  assert.equal(extractRouteUserIdFromUrl('https://gemini.google.com/app/abc'), null);
-  assert.equal(extractRouteUserIdFromUrl('invalid'), null);
+  const { extractConversationIdFromUrl, buildConversationIdFromUrl } = acctCtx.module.exports;
+  assert.equal(extractConversationIdFromUrl('https://gemini.google.com/u/2/app/abc'), 'abc');
+  assert.equal(buildConversationIdFromUrl('https://gemini.google.com/u/2/app/abc'), 'gemini:conv:abc');
+  assert.equal(extractConversationIdFromUrl('https://gemini.google.com/app/abc'), 'abc');
 });

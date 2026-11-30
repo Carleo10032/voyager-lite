@@ -1,10 +1,10 @@
+/* Modified for Voyager Lite on 2026-11-30. See UPSTREAM.md for provenance and changes. */
 import type { TimelineStyle } from '@/core/types/common';
 
 import type { DotElement } from './types';
 import { RULER_TICK_WIDTHS, RULER_PREVIEW_GAP } from './denseMarkerLayout';
 
 export interface TimelineTooltipContent {
-  text: string;
   summary: string;
   assistantSummary: string;
   starred: boolean;
@@ -15,15 +15,11 @@ interface TimelineTooltipOptions {
   getContent(dot: DotElement): TimelineTooltipContent;
 }
 
-/** Owns preview placement and pending visibility work so hidden tooltips cannot revive. */
+/** Owns rich hover preview placement for dots and ruler ticks. */
 export class TimelineTooltip {
   private element: HTMLElement | null;
-  private measureEl: HTMLElement | null;
-  private readonly tooltipShowDelay = 250;
   private readonly tooltipHideDelay = 100;
   private tooltipHideTimer: number | null = null;
-  private tooltipShowTimer: number | null = null;
-  private tooltipPendingDot: DotElement | null = null;
   private tooltipDotId: string | null = null;
   private showRafId: number | null = null;
 
@@ -32,47 +28,18 @@ export class TimelineTooltip {
     private readonly options: TimelineTooltipOptions,
   ) {
     const tip = document.createElement('div');
-    tip.className = 'timeline-tooltip';
+    tip.className = 'timeline-tooltip gv-timeline-ruler-tooltip';
     tip.id = 'gemini-timeline-tooltip';
     tip.setAttribute('role', 'tooltip');
     tip.setAttribute('dir', 'auto');
     const anchor = this.bar.parentElement?.isConnected ? this.bar.parentElement : document.body;
     anchor.appendChild(tip);
     this.element = tip;
-
-    const measure = document.createElement('div');
-    measure.setAttribute('aria-hidden', 'true');
-    measure.setAttribute('dir', 'auto');
-    Object.assign(measure.style, {
-      position: 'fixed',
-      left: '-9999px',
-      top: '0',
-      visibility: 'hidden',
-      pointerEvents: 'none',
-    });
-    const style = getComputedStyle(tip);
-    Object.assign(measure.style, {
-      backgroundColor: style.backgroundColor,
-      color: style.color,
-      fontFamily: style.fontFamily,
-      fontSize: style.fontSize,
-      lineHeight: style.lineHeight,
-      padding: style.padding,
-      border: style.border,
-      borderRadius: style.borderRadius,
-      whiteSpace: 'pre-line',
-      wordBreak: 'break-word',
-      maxWidth: 'none',
-      display: 'block',
-    });
-    anchor.appendChild(measure);
-    this.measureEl = measure;
   }
 
   syncMountAnchor(): void {
     const anchor = this.bar.parentElement?.isConnected ? this.bar.parentElement : document.body;
     if (this.element && this.element.parentElement !== anchor) anchor.appendChild(this.element);
-    if (this.measureEl && this.measureEl.parentElement !== anchor) anchor.appendChild(this.measureEl);
   }
 
   refreshCurrent(): void {
@@ -84,63 +51,18 @@ export class TimelineTooltip {
   }
 
   destroy(): void {
-    this.cancelPending();
     if (this.tooltipHideTimer !== null) clearTimeout(this.tooltipHideTimer);
     this.tooltipHideTimer = null;
     if (this.showRafId !== null) cancelAnimationFrame(this.showRafId);
     this.showRafId = null;
     this.element?.remove();
-    this.measureEl?.remove();
     this.element = null;
-    this.measureEl = null;
   }
 
   private getCSSVarNumber(el: Element, name: string, fallback: number): number {
     const v = getComputedStyle(el).getPropertyValue(name).trim();
     const n = parseFloat(v);
     return Number.isFinite(n) ? n : fallback;
-  }
-
-  private truncateToThreeLines(
-    text: string,
-    targetWidth: number,
-  ): { text: string; height: number } {
-    if (!this.measureEl || !this.element) return { text, height: 0 };
-    const tip = this.element;
-    const lineH = this.getCSSVarNumber(tip, '--timeline-tooltip-lh', 18);
-    const padY = this.getCSSVarNumber(tip, '--timeline-tooltip-pad-y', 10);
-    const borderW = this.getCSSVarNumber(tip, '--timeline-tooltip-border-w', 1);
-    const maxH = Math.round(3 * lineH + 2 * padY + 2 * borderW);
-    const ell = '…';
-    const el = this.measureEl;
-    el.style.width = `${Math.max(0, Math.floor(targetWidth))}px`;
-    const normalized = String(text || '')
-      .split('\n')
-      .map((line) => line.replace(/[ \t]+/g, ' ').trim())
-      .join('\n')
-      .trim();
-    el.textContent = normalized;
-    let h = el.offsetHeight;
-    if (h <= maxH) return { text: el.textContent, height: h };
-    const raw = el.textContent;
-    let lo = 0,
-      hi = raw.length,
-      ans = 0;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      el.textContent = raw.slice(0, mid).trimEnd() + ell;
-      h = el.offsetHeight;
-      if (h <= maxH) {
-        ans = mid;
-        lo = mid + 1;
-      } else {
-        hi = mid - 1;
-      }
-    }
-    const out = ans >= raw.length ? raw : raw.slice(0, ans).trimEnd() + ell;
-    el.textContent = out;
-    h = el.offsetHeight;
-    return { text: out, height: Math.min(h, maxH) };
   }
 
   /** Anchor to the fully extended painted tick, not its wider invisible hit area. */
@@ -168,30 +90,26 @@ export class TimelineTooltip {
     const vw = window.innerWidth;
     const gap = RULER_PREVIEW_GAP;
     const viewportPad = 8;
-    const maxW = this.getCSSVarNumber(tip, '--timeline-tooltip-max', 288);
+    const maxW = this.getCSSVarNumber(tip, '--timeline-tooltip-max', 320);
     const minW = 160;
     const leftAvail = Math.max(0, dotRect.left - gap - viewportPad);
     const rightAvail = Math.max(0, vw - dotRect.right - gap - viewportPad);
     const context = this.options.getContext();
-    const style = context.style;
-    const rich = style === 'ruler' || style === 'dots';
     const preferRight =
       context.position === 'left' || this.bar.classList.contains('gv-timeline-ruler-inward-right');
     let placement: 'left' | 'right' = preferRight
-      ? rich && rightAvail >= 160
+      ? rightAvail >= 160
         ? 'right'
         : leftAvail > rightAvail
           ? 'left'
           : 'right'
-      : rich && leftAvail >= 160
+      : leftAvail >= 160
         ? 'left'
         : rightAvail > leftAvail
           ? 'right'
           : 'left';
     let avail = placement === 'right' ? rightAvail : leftAvail;
-    const tiers = rich
-      ? [320, 280, 240, 200, 160]
-      : [280, 240, 200, 160];
+    const tiers = [320, 280, 240, 200, 160];
     const hardMax = Math.max(minW, Math.min(maxW, Math.floor(avail)));
     let width = tiers.find((t) => t <= hardMax) || Math.max(minW, Math.min(hardMax, 160));
     if (width < minW && placement === 'left' && rightAvail > leftAvail) {
@@ -213,15 +131,12 @@ export class TimelineTooltip {
     if (!this.element) return;
     if (this.options.getContext().previewOpen) return;
     this.syncMountAnchor();
-    this.cancelPending();
     if (this.tooltipHideTimer) {
       clearTimeout(this.tooltipHideTimer);
       this.tooltipHideTimer = null;
     }
     const tip = this.element;
     tip.setAttribute('dir', 'auto');
-    const style = this.options.getContext().style;
-    tip.classList.toggle('gv-timeline-ruler-tooltip', style === 'ruler' || style === 'dots');
     const dotId = dot.dataset.targetTurnId || '';
     const alreadyVisible = tip.classList.contains('visible');
     if (alreadyVisible && this.tooltipDotId === dotId) {
@@ -240,47 +155,6 @@ export class TimelineTooltip {
         tip.classList.add('visible');
       });
     }
-  }
-
-  schedule(dot: DotElement): void {
-    if (!this.element) return;
-    if (this.options.getContext().previewOpen) return;
-
-    // Ruler ticks are a dense, precision-hover control. Delaying their preview
-    // makes a successful hit feel missed, so only the roomier node style keeps
-    // the hover-intent guard.
-    const style = this.options.getContext().style;
-    if (style === 'ruler' || style === 'dots') {
-      this.show(dot);
-      return;
-    }
-
-    const dotId = dot.dataset.targetTurnId || '';
-    if (this.element.classList.contains('visible') && this.tooltipDotId === dotId) {
-      this.show(dot);
-      return;
-    }
-
-    if (this.tooltipShowTimer !== null && this.tooltipPendingDot === dot) return;
-
-    this.cancelPending();
-    this.tooltipPendingDot = dot;
-    this.tooltipShowTimer = window.setTimeout(() => {
-      const pendingDot = this.tooltipPendingDot;
-      this.tooltipShowTimer = null;
-      this.tooltipPendingDot = null;
-
-      if (!pendingDot?.isConnected) return;
-      this.show(pendingDot);
-    }, this.tooltipShowDelay);
-  }
-
-  cancelPending(): void {
-    if (this.tooltipShowTimer !== null) {
-      clearTimeout(this.tooltipShowTimer);
-      this.tooltipShowTimer = null;
-    }
-    this.tooltipPendingDot = null;
   }
 
   private placeTooltipAt(
@@ -323,9 +197,7 @@ export class TimelineTooltip {
         }
       }
     }
-    // Set width first, let height auto-size to text
     tip.style.width = `${Math.floor(width)}px`;
-    // If height not provided, measure after width + content set
     const autoH = !height || height <= 0 ? tip.offsetHeight : height;
     let top = Math.round(dotRect.top + dotRect.height / 2 - autoH / 2);
     top = Math.max(viewportPad, Math.min(vh - autoH - viewportPad, top));
@@ -339,8 +211,6 @@ export class TimelineTooltip {
     const tip = this.element;
     tip.setAttribute('dir', 'auto');
     if (!tip.classList.contains('visible')) return;
-    const style = this.options.getContext().style;
-    tip.classList.toggle('gv-timeline-ruler-tooltip', style === 'ruler' || style === 'dots');
     const p = this.computePlacementInfo(dot);
     const height = this.renderTooltipContent(dot, p.width);
     this.placeTooltipAt(dot, p.placement, p.width, height);
@@ -351,15 +221,6 @@ export class TimelineTooltip {
     if (!tip) return 0;
 
     const content = this.options.getContent(dot);
-    const style = this.options.getContext().style;
-    if (style !== 'ruler' && style !== 'dots') {
-      tip.removeAttribute('aria-label');
-      const fullText = content.text;
-      const layout = this.truncateToThreeLines(fullText, width);
-      tip.textContent = layout.text;
-      return layout.height;
-    }
-
     const id = dot.dataset.targetTurnId || '';
     const userText = content.summary || (dot.getAttribute('aria-label') || '').trim();
     const prompt = document.createElement('div');
@@ -388,7 +249,6 @@ export class TimelineTooltip {
 
   hide(immediate = false): void {
     if (!this.element) return;
-    this.cancelPending();
     if (this.showRafId !== null) cancelAnimationFrame(this.showRafId);
     this.showRafId = null;
     if (this.tooltipHideTimer !== null) clearTimeout(this.tooltipHideTimer);

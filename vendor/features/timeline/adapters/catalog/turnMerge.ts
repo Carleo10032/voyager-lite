@@ -67,10 +67,6 @@ interface MountedEntry extends MountedTurn {
   readonly center: number;
 }
 
-export function buildTurnId(text: string): string {
-  return `c-${hashString(text)}`;
-}
-
 /**
  * Hands out `c-<hash>`, then `c-<hash>~2`, `~3`… for repeats of one text,
  * skipping ids already taken. It resumes each text where it stopped, so a

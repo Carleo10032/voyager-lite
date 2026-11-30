@@ -1,38 +1,5 @@
-/* Modified for Voyager Lite on 2026-10-13. See UPSTREAM.md for provenance and changes. */
-/* ── Timeline Preview Panel ── */
-
-.timeline-preview-toggle {
-  position: fixed;
-  width: 24px;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--timeline-tooltip-bg);
-  border: 1px solid var(--timeline-tooltip-border);
-  cursor: pointer;
-  padding: 0;
-  color: var(--timeline-dot-active-color);
-  border-radius: 6px;
-  transition:
-    color 0.15s ease,
-    background-color 0.15s ease,
-    opacity 0.15s ease;
-  z-index: 38;
-  opacity: 1;
-}
-
-.gemini-timeline-bar:hover ~ .timeline-preview-toggle,
-.timeline-preview-toggle:hover,
-.timeline-preview-toggle.active {
-  opacity: 1;
-}
-
-.timeline-preview-toggle.timeline-preview-toggle-compact,
-.timeline-preview-toggle[hidden],
-.gemini-timeline-bar.gv-timeline-empty ~ .timeline-preview-toggle {
-  display: none;
-}
+/* Modified for Voyager Lite on 2026-11-30. See UPSTREAM.md for provenance and changes. */
+/* ── Timeline Preview Panel (Compact mode) ── */
 
 .timeline-preview-panel {
   position: fixed;
@@ -91,90 +58,17 @@
   pointer-events: auto;
 }
 
-.timeline-preview-panel.timeline-preview-panel-compact .timeline-preview-search {
-  display: none;
-}
-
-.timeline-preview-panel.timeline-preview-panel-compact .timeline-preview-list {
-  max-height: 100%;
-  padding: 6px;
-}
-
-.timeline-preview-panel.timeline-preview-panel-compact .timeline-preview-item {
-  gap: 0;
-  padding: 7px 9px;
-}
-
-.timeline-preview-panel.timeline-preview-panel-compact .timeline-preview-index {
-  display: none;
-}
-
-.timeline-preview-search {
-  position: relative;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--timeline-tooltip-border);
-  flex-shrink: 0;
-}
-
-/* Leading magnifier glyph (mask so it inherits the theme's muted color). */
-.timeline-preview-search::before {
-  content: '';
-  position: absolute;
-  left: 23px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 14px;
-  height: 14px;
-  pointer-events: none;
-  opacity: 0.55;
-  background-color: var(--timeline-dot-color);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M784-120 532-372q-30 24-69 38t-83 14q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l252 252-56 56ZM380-400q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z'/%3E%3C/svg%3E")
-    center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M784-120 532-372q-30 24-69 38t-83 14q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l252 252-56 56ZM380-400q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z'/%3E%3C/svg%3E")
-    center / contain no-repeat;
-}
-
-.timeline-preview-search input {
-  width: 100%;
-  box-sizing: border-box;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 7px 10px 7px 30px;
-  font-family: inherit;
-  font-size: 13px;
-  line-height: 1.4;
-  background: var(--timeline-search-bg, rgba(120, 130, 150, 0.12));
-  color: var(--timeline-tooltip-text);
-  text-align: start;
-  outline: none;
-  transition:
-    border-color 0.15s ease,
-    background-color 0.15s ease,
-    box-shadow 0.15s ease;
-}
-
-.timeline-preview-search input::placeholder {
-  color: var(--timeline-dot-color);
-  opacity: 0.7;
-}
-
-.timeline-preview-search input:focus {
-  border-color: var(--timeline-dot-active-color);
-  background: var(--timeline-tooltip-bg);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gv-pm-brand) 15%, transparent);
-}
-
 .timeline-preview-list {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 6px;
-  max-height: calc(100% - 50px);
+  max-height: 100%;
 }
 
 .timeline-preview-item {
-  padding: 7px 10px;
+  padding: 7px 9px;
   cursor: pointer;
   color: var(--timeline-tooltip-text);
   font-size: 13px;
@@ -182,7 +76,7 @@
   border-radius: 8px;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 0;
   transition:
     background-color 0.12s ease,
     color 0.12s ease;
@@ -205,14 +99,7 @@
   background-color: var(--lite-brand-soft);
 }
 
-.timeline-preview-item.active .timeline-preview-index {
-  color: var(--timeline-dot-active-color);
-  font-weight: 700;
-  opacity: 1;
-}
-
-/* Star marker as a trailing badge (pinned to the row's right edge) so it never
- * crowds the fixed-width number gutter. */
+/* Star marker as a trailing badge (pinned to the row's right edge). */
 .timeline-preview-item.starred::after {
   content: '\2605';
   flex-shrink: 0;
@@ -220,19 +107,6 @@
   color: var(--timeline-star-color);
   font-size: 11px;
   line-height: 1;
-}
-
-.timeline-preview-index {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  color: var(--timeline-dot-color);
-  opacity: 0.65;
-  min-width: 16px;
-  text-align: center;
 }
 
 .timeline-preview-text {
@@ -251,33 +125,12 @@
   font-size: 13px;
 }
 
-/* Search highlights — preview panel */
-.timeline-preview-highlight {
-  background-color: color-mix(in srgb, var(--gv-pm-brand) 22%, transparent);
-  color: inherit;
-  border-radius: 3px;
-  padding: 0 1px;
-  pointer-events: none;
-}
-
-/* Search highlights — SPA conversation page */
-mark.timeline-search-highlight {
-  background-color: color-mix(in srgb, var(--gv-pm-brand) 30%, transparent);
-  color: inherit;
-  border-radius: 3px;
-  padding: 0 1px;
-}
-
 /* Dark theme adjustments for preview panel */
-/* The same neutrals the tooltip and the prompt panel use (a650a63a). This
-   surface was left on the Tailwind-era blue-black, so the panel and the tooltip
-   it opens beside read as two different products. */
 html[data-gv-scheme='dark'] .timeline-preview-panel {
   background-color: var(--timeline-tooltip-bg);
   border-color: var(--timeline-tooltip-border);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  --timeline-search-bg: oklch(0.92 0.004 250 / 0.06);
 }
 
 html[data-gv-scheme='dark'] .timeline-preview-item:hover {
@@ -288,24 +141,11 @@ html[data-gv-scheme='dark'] .timeline-preview-item.active {
   background-color: var(--lite-brand-soft);
 }
 
-html[data-gv-scheme='dark'] .timeline-preview-search input:focus {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gv-pm-brand) 18%, transparent);
-}
-
-html[data-gv-scheme='dark'] .timeline-preview-highlight {
-  background-color: color-mix(in srgb, var(--gv-pm-brand) 28%, transparent);
-}
-
-html[data-gv-scheme='dark'] mark.timeline-search-highlight {
-  background-color: color-mix(in srgb, var(--gv-pm-brand) 30%, transparent);
-}
-
 html[data-gv-scheme='light'] .timeline-preview-panel {
   background-color: var(--timeline-tooltip-bg);
   border-color: var(--timeline-tooltip-border);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  --timeline-search-bg: oklch(0.14 0.004 285 / 0.05);
 }
 
 /* Timeline bar: move from the right edge to the left edge */
@@ -333,10 +173,4 @@ body.gv-rtl .timeline-preview-item {
 
 body.gv-rtl .timeline-preview-item.active {
   border-right-color: var(--timeline-dot-active-color);
-}
-
-/* Preview index: right-align numbers in RTL */
-body.gv-rtl .timeline-preview-index {
-  text-align: right;
-  justify-content: flex-end;
 }

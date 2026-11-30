@@ -47,12 +47,8 @@
 .timeline-dot {
   position: absolute;
   left: 50%;
-  top: calc(
-    var(--timeline-track-padding) + (100% - 2 * var(--timeline-track-padding)) * var(--n, 0)
-  );
+  top: 50%;
   transform: translate(-50%, -50%);
-  width: var(--timeline-hit-size);
-  height: var(--timeline-hit-size);
   background: transparent;
   border: none;
   cursor: pointer;
@@ -75,20 +71,6 @@
   transition:
     transform 0.15s ease,
     box-shadow 0.15s ease;
-}
-
-.timeline-dot:hover::after {
-  transform: translate(-50%, -50%) scale(1.15);
-}
-
-.timeline-dot:focus-visible::after {
-  box-shadow: 0 0 6px var(--timeline-dot-active-color);
-}
-
-.timeline-dot.active::after {
-  box-shadow:
-    0 0 0 var(--timeline-active-ring) var(--timeline-dot-active-color),
-    0 0 14px var(--timeline-dot-active-glow);
 }
 
 .timeline-dot.starred::after {

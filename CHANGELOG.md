@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.4.0 — 2026-11-30
+
+- Remove remaining dead code across `content.js`, `background.js`, `popup.js`, `popup.css`, and source modules: unused cloud/sync star methods and modules (`starSyncPayload.ts`, `starAccountRoute.ts`, `sync.ts`, `starredLookup.ts`, `canonicalHash.ts`, `browser.ts`), unreachable legacy conversation-ID star matching and `reconcile`/`getAll` paths, unreachable non-virtualized timeline navigation/layout/tooltip branches, legacy `ScrollMode`/`compactView` remnants, unused `SakuraScene.getParticleCount()`, unused `Card*` exports, and unused CSS tokens/rules.
+- Remove the always-hidden floating preview toggle button (`.timeline-preview-toggle`) and unused preview panel search box/DOM highlighting while retaining the Compact-mode hover/click preview panel, hover bridge, and long-press starring.
+
 ## 3.3.0 — 2026-11-30
 
 - Replace the gliding active indicator overlay with direct platform-accent highlighting on active and hovered nodes/ticks (with a `1.25×` hover scale on Dots) and switch active highlight when a user turn crosses the viewport midpoint.

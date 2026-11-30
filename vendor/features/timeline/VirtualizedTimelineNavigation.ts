@@ -101,7 +101,6 @@ export class VirtualizedTimelineNavigation {
     this.scrollTarget = null;
   }
 
-  private markerCenters: number[] = [];
   private markerTops: number[] = [];
   private measuringPass = 0;
   private activeTurnId: string | null = null;
@@ -121,7 +120,6 @@ export class VirtualizedTimelineNavigation {
   private pendingOffset: number | null = null;
   private pendingDestination: number | null = null;
   private pendingStableReads = 0;
-  private pendingStartedAt = 0;
   private pendingLastActivityAt = 0;
   private pendingLastHeight = 0;
   private pendingActivityObserver: MutationObserver | null = null;
@@ -147,23 +145,9 @@ export class VirtualizedTimelineNavigation {
     return this.destroyed;
   }
 
-  get activeId(): string | null {
-    return this.activeTurnId;
-  }
-
   /** Establish the coordinate frame before marker merging reads any centers. */
   prepare(element: HTMLElement): void {
     this.setScrollTarget(this.getScrollTarget(element));
-  }
-
-  /** Route resets retain the scroll target, measuring epoch and navigation lock. */
-  reset(): void {
-    this.markerCenters = [];
-    this.markerTops = [];
-    this.activeTurnId = null;
-    this.lockedScrollTop = null;
-    this.clearPendingNavigation();
-    this.lastHandledHash = null;
   }
 
   refreshActive(appendedLatest = false): void {
@@ -216,7 +200,7 @@ export class VirtualizedTimelineNavigation {
     if (this.lockedScrollTop !== null && Math.abs(currentScrollTop - this.lockedScrollTop) >= 2) {
       this.lockedScrollTop = null;
     }
-    if (this.markerCenters.length !== count || this.markerTops.length !== count) this.measure();
+    if (this.markerTops.length !== count) this.measure();
     const viewportHeight = this.getViewportHeight();
     const scrollHeight = this.getScrollHeight();
     if (this.isAtScrollBottom()) {
@@ -388,7 +372,6 @@ export class VirtualizedTimelineNavigation {
     this.pendingDestination = null;
     this.pendingStableReads = 0;
     const now = Date.now();
-    this.pendingStartedAt = now;
     this.pendingLastActivityAt = now;
     this.pendingLastHeight = this.getScrollHeight();
     this.pendingNavigationUntil = now + PENDING_NAVIGATION_TIMEOUT_MS;
@@ -678,7 +661,6 @@ export class VirtualizedTimelineNavigation {
     const scrollTop = this.getScrollTop();
     const viewportTop = this.getViewportTop();
     const pass = ++this.measuringPass;
-    const centers: number[] = [];
     const tops: number[] = [];
     for (const marker of this.markers) {
       if (isRenderedTarget(marker.element)) {
@@ -688,18 +670,12 @@ export class VirtualizedTimelineNavigation {
         marker.center = top + rect.height / 2;
         marker.measuredAt = pass;
       }
-      // Keep the arrays monotonic for binary search: stale offsets of
+      // Keep the array monotonic for binary search: stale offsets of
       // virtualized-out turns can lag behind re-measured neighbours.
-      const previousCenter = centers[centers.length - 1];
-      const rawCenter = marker.center ?? 0;
-      centers.push(
-        previousCenter !== undefined && rawCenter < previousCenter ? previousCenter : rawCenter,
-      );
       const previousTop = tops[tops.length - 1];
-      const rawTop = marker.top ?? rawCenter;
+      const rawTop = marker.top ?? marker.center ?? 0;
       tops.push(previousTop !== undefined && rawTop < previousTop ? previousTop : rawTop);
     }
-    this.markerCenters = centers;
     this.markerTops = tops;
   }
 

@@ -15,8 +15,7 @@ export interface LiveNavigationTarget {
 export interface TimelineTurnSource {
   readonly root: HTMLElement | null;
   readonly anchor: HTMLElement | null;
-  // Virtualized hosts need remembered geometry and homing when a turn leaves the DOM.
-  readonly navigation: 'mounted' | 'virtualized';
+  readonly navigation: 'virtualized';
   initialize(signal: AbortSignal): Promise<boolean>;
   read(previous: TimelineMarker[]): TimelineTurnSnapshot;
   resolveLiveTarget?(hostTurnId: string): LiveNavigationTarget | null;

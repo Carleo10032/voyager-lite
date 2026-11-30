@@ -20,7 +20,6 @@ test('timeline and visual effect layers stay above host chrome and below host mo
   const previewPanel = readRuleZIndex(previewCss, '.timeline-preview-panel');
   const hoverBridge = readRuleZIndex(previewCss, '.gv-timeline-preview-hover-bridge');
   const bar = readRuleZIndex(timelineCss, '.gemini-timeline-bar');
-  const toggle = readRuleZIndex(previewCss, '.timeline-preview-toggle');
   const tooltip = readRuleZIndex(timelineCss, '.timeline-tooltip');
 
   // Must stay above ChatGPT fixed header (30), Grok header wrapper (25), Claude sidebar (20), Gemini topbar (4),
@@ -30,7 +29,6 @@ test('timeline and visual effect layers stay above host chrome and below host mo
     previewPanel,
     hoverBridge,
     bar,
-    toggle,
     tooltip,
   })) {
     assert.ok(value > 30 && value < 40, `${name} z-index (${value}) must be within (30, 40)`);
@@ -39,7 +37,6 @@ test('timeline and visual effect layers stay above host chrome and below host mo
   assert.ok(veil < previewPanel, 'navigation veil must stay below preview panel');
   assert.equal(previewPanel, hoverBridge, 'preview panel and hover bridge share z-index');
   assert.ok(previewPanel < bar, 'preview panel stays below rail');
-  assert.equal(bar, toggle, 'rail and preview toggle share z-index');
   assert.ok(bar < tooltip, 'tooltip stays above rail');
 
   const effectFiles = [
@@ -281,7 +278,6 @@ test('Grok mounts and dynamically reparents all timeline surfaces inside #grok-a
 
   assert.equal(view.ui.timelineBar.parentElement, grokAppRoot);
   assert.ok(grokAppRoot.children.some((c) => c.className.includes('timeline-preview-panel')));
-  assert.ok(grokAppRoot.children.some((c) => c.className.includes('timeline-preview-toggle')));
   assert.ok(grokAppRoot.children.some((c) => c.className.includes('gv-timeline-preview-hover-bridge')));
   assert.ok(grokAppRoot.children.some((c) => c.className.includes('gv-navigation-veil')));
   assert.ok(grokAppRoot.children.some((c) => c.id === 'gemini-timeline-tooltip'));

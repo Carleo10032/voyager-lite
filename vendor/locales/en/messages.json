@@ -38,12 +38,6 @@
   "timelineCompactOpenPreview": {
     "message": "Open timeline preview"
   },
-  "timelinePreviewSearch": {
-    "message": "Search..."
-  },
-  "timelinePreviewNoResults": {
-    "message": "No results"
-  },
   "timelinePreviewNoMessages": {
     "message": "No messages"
   },

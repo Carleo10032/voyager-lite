@@ -61,14 +61,13 @@ export class TimelineMarkerInteractions {
 
   private readonly onMouseOver = (event: MouseEvent): void => {
     const dot = (event.target as HTMLElement).closest<DotElement>('.timeline-dot');
-    if (dot) this.tooltip.schedule(dot);
+    if (dot) this.tooltip.show(dot);
   };
 
   private readonly onMouseOut = (event: MouseEvent): void => {
     const fromDot = (event.target as HTMLElement).closest('.timeline-dot');
     const toDot = (event.relatedTarget as HTMLElement | null)?.closest?.('.timeline-dot');
     if (fromDot && !toDot) {
-      this.tooltip.cancelPending();
       if (!this.bar.querySelector('.timeline-dot:hover')) this.tooltip.hide();
     }
   };

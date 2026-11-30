@@ -1,7 +1,6 @@
 /* Modified for Voyager Lite on 2026-11-30. See UPSTREAM.md for provenance and changes. */
 import { StarredMessagesService } from '@/features/savedLibrary/StarredMessagesService';
-import type { StarredMessage, StarredMessagesData } from '@/features/savedLibrary/starTypes';
-import { findMatchingStarredMessages } from '@/pages/content/timeline/starredLookup';
+import type { StarredMessagesData } from '@/features/savedLibrary/starTypes';
 
 import { TimelineHydration } from './TimelineHydration';
 import { TimelineStarText } from './TimelineStarText';
@@ -30,9 +29,6 @@ export class TimelineState {
   ) {
     this.conversationId = policy.conversationId;
     this.starText = new TimelineStarText(policy, () => this.isCurrent);
-  }
-  private get url(): string {
-    return this.policy.url;
   }
   private get isCurrent(): boolean {
     return !this.destroyed && this.policy.isCurrent();
@@ -133,23 +129,12 @@ export class TimelineState {
   private applySharedStarredData(data: StarredMessagesData): void {
     if (!this.conversationId) return;
     this.starHydration.snapshot(() => {
-      const matched = this.matchLibrary(data);
-      this.starText.accept(matched.messages);
-      this.applyStarredIdSet(new Set(matched.messages.map((message) => message.turnId)));
+      const messages = data.messages[this.conversationId] ?? [];
+      this.starText.accept(messages);
+      this.applyStarredIdSet(new Set(messages.map((message) => message.turnId)));
     });
   }
 
-  private matchLibrary(data: StarredMessagesData): {
-    messages: StarredMessage[];
-    sourceConversationIds: string[];
-  } {
-    return this.policy.stars.matchLegacyConversations
-      ? findMatchingStarredMessages(data, this.conversationId, this.url)
-      : {
-          messages: data.messages[this.conversationId] ?? [],
-          sourceConversationIds: [this.conversationId],
-        };
-  }
   private readStars(): Promise<void> {
     return this.starHydration.read((accept) => this.syncStarredFromService(accept));
   }
@@ -159,32 +144,10 @@ export class TimelineState {
       return;
     }
     try {
-      const data = this.policy.stars.matchLegacyConversations
-        ? await StarredMessagesService.getAllStarredMessages()
-        : {
-            messages: {
-              [this.conversationId]: await StarredMessagesService.getStarredMessagesForConversation(
-                this.conversationId,
-              ),
-            },
-          };
-      if (!this.isCurrent) return;
-      const matched = this.matchLibrary(data);
-
-      let messages = matched.messages;
-      const needsReconcile = matched.sourceConversationIds.some(
-        (sourceConversationId) => sourceConversationId !== this.conversationId,
+      const messages = await StarredMessagesService.getStarredMessagesForConversation(
+        this.conversationId,
       );
-
-      if (needsReconcile) {
-        const reconciled = await StarredMessagesService.reconcileConversationIds(
-          this.conversationId,
-          matched.sourceConversationIds,
-          this.url,
-        );
-        if (!this.isCurrent) return;
-        messages = reconciled;
-      }
+      if (!this.isCurrent) return;
 
       accept(() => {
         this.starText.accept(messages);
@@ -207,11 +170,6 @@ export class TimelineState {
     const summary = marker?.summary;
     const text = this.starText.capture(marker); // Only an add uses it, decided after the queue.
     const conversationTitle = this.policy.getConversationTitle(this.markers);
-    // Resolve from the header at the press, before hydration or queued writes can yield to another page.
-    const accountRead = this.policy.stars.resolveAccount().then(
-      (account) => ({ account }),
-      (error: unknown) => ({ error }),
-    );
 
     // Each press reads the Library state after the preceding write and authoritative repaint.
     const operation = this.starWrites.then(async () => {
@@ -231,12 +189,9 @@ export class TimelineState {
           );
         } else {
           if (!marker) return;
-          const result = await accountRead;
-          if ('error' in result) throw result.error;
-          const account = result.account;
           if (!this.isCurrent || !this.policy.canEdit(marker, id) || !this.starHydration.ready)
             return;
-          await this.starText.add(id, summary ?? '', text, conversationTitle, account);
+          await this.starText.add(id, summary ?? '', text, conversationTitle);
         }
       } catch (error) {
         if (this.isCurrent) console.warn('[Timeline] Failed to change starred message:', error);
@@ -250,26 +205,5 @@ export class TimelineState {
     });
     this.starWrites = operation.catch(() => {});
     await operation;
-  }
-
-  /**
-   * Resolve which mounted marker currently carries a stored star. Used by
-   * `#gv-turn-<id>` deep links, whose ids come from storage and may have been
-   * relocated onto a different index.
-   */
-  resolveMarkerIdForStorageId(storageId: string): string | null {
-    for (const [markerId, ids] of this.starStorageIdsByMarkerId) {
-      if (ids.includes(storageId)) return markerId;
-    }
-    const canonical = this.policy.resolveStoredTurnId(storageId);
-    if (!canonical) return null;
-    return (
-      this.markers.find((marker) => this.policy.resolveMountedTurnId(marker.id) === canonical)
-        ?.id ?? canonical
-    );
-  }
-
-  getStoredTurnIdAliases(turnId: string): string[] {
-    return this.policy.getStoredTurnIdAliases(turnId);
   }
 }

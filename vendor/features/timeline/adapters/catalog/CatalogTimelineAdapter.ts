@@ -539,7 +539,7 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
     this.ownership.observe(mountedOwnershipTurns(mounted));
     const realMounted = mounted.filter((turn) => turn.element.getAttribute(THREAD_ANCHOR_ATTR) === null);
     const assistantByElement = this.assistantSummaries(realMounted, scope);
-    const markers = this.known.map((marker, index) => ({
+    const markers = this.known.map((marker) => ({
       id: marker.id,
       element: marker.element,
       summary: marker.summary,
@@ -547,7 +547,6 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
       displaySummary: marker.displaySummary,
       assistantSummary:
         assistantByElement.get(marker.element) ?? old.get(marker.id)?.assistantSummary ?? '',
-      baseN: this.known.length === 1 ? 0.5 : index / Math.max(1, this.known.length - 1),
       starred: false,
       hostTurnId: marker.hostTurnId,
       hash: marker.hash,
@@ -584,7 +583,7 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
 
   private isOwnTimelineUi(element: Element | null): boolean {
     return !!element?.closest(
-      '[data-gv-turn-navigator], .timeline-preview-panel, .timeline-preview-toggle, .timeline-tooltip, .gv-navigation-veil',
+      '[data-gv-turn-navigator], .timeline-preview-panel, .timeline-tooltip, .gv-navigation-veil',
     );
   }
 

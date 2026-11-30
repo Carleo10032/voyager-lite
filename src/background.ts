@@ -10,10 +10,6 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if(typeof type!=='string' || !type.startsWith('gv.starred.')) return;
   const run = async()=>{
     const own = (id: unknown)=>typeof id==='string' && id.startsWith(`${site!.siteId}:`);
-    if(type==='gv.starred.getAll') {
-      const data=await store.getAll();
-      return {ok:true,data:{messages:Object.fromEntries(Object.entries(data.messages).filter(([id])=>own(id)))}};
-    }
     if(!payload || !own(payload.conversationId)) throw Error('Invalid conversation');
     switch(type){
       case 'gv.starred.add': return {ok:true,added:await store.add(payload)};

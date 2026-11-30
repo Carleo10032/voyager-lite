@@ -21,7 +21,6 @@ export interface TimelineMarker {
   attachmentPlaceholder?: boolean;
   displaySummary?: string;
   assistantSummary: string;
-  baseN: number;
   starred: boolean;
   /** Remembered plugin geometry for turns outside a virtualized DOM window. */
   hostTurnId?: string;

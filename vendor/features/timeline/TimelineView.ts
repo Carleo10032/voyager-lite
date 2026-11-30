@@ -16,11 +16,9 @@ let lastKnownChatLeft: number | null = null;
 const TIMELINE_PAGE_NODES = [
   'style[data-gv-timeline]',
   '.gemini-timeline-bar',
-  '.timeline-preview-toggle',
   '.timeline-preview-panel',
   '.gv-timeline-preview-hover-bridge',
   '#gemini-timeline-tooltip',
-  '.gv-navigation-loading',
   '.gv-navigation-veil',
 ].join(',');
 
@@ -31,7 +29,6 @@ interface TimelineViewOptions {
   getViewport: () => HTMLElement | null;
   getActiveId: () => string | null;
   navigate: (turnId: string, index: number) => void;
-  search: (query: string) => void;
   onStyleChange: () => void;
   onResize: () => void;
 }
@@ -72,7 +69,6 @@ export class TimelineView {
     this.railPosition = options.position ?? 'right';
     this.dotLayer = new TimelineDotLayer(() => state.markers, {
       getStyle: () => this.timelineStyle,
-      getViewport: () => this.options.getViewport(),
       getActiveId: () => this.options.getActiveId(),
     });
   }
@@ -260,19 +256,6 @@ export class TimelineView {
     bar.classList.toggle('gv-timeline-ruler-inward-right', this.railPosition === 'left');
   }
 
-  get yPositions(): number[] {
-    return this.dotLayer.yPositions;
-  }
-  get markerTops(): number[] {
-    return this.dotLayer.markerTops;
-  }
-  measureMarkers(elements: HTMLElement[]): void {
-    this.dotLayer.measureMarkerTops(elements);
-  }
-  updateTimelineGeometry(): void {
-    if (!this.ui.timelineBar || !this.ui.trackContent) return;
-    this.dotLayer.layout();
-  }
   updateVirtualRangeAndRender(): void {
     this.applyEmptyState();
     this.dotLayer.render();
@@ -329,9 +312,7 @@ export class TimelineView {
     this.applyEmptyState();
 
     this.previewPanel = new TimelinePreviewPanel(bar, anchor, this.railPosition);
-    this.previewPanel.init(this.options.navigate, this.options.search, (id) =>
-      this.state.toggleStar(id),
-    );
+    this.previewPanel.init(this.options.navigate, (id) => this.state.toggleStar(id));
     this.setupEventListeners();
     // Settings can arrive before mount; apply them before the first marker render.
     this.syncRailPlacement();
@@ -341,7 +322,6 @@ export class TimelineView {
   }
   render(): void {
     if (this.destroyed) return;
-    this.updateTimelineGeometry();
     this.updateVirtualRangeAndRender();
   }
   updateActiveDotUI(): void {
@@ -431,7 +411,6 @@ export class TimelineView {
       this.ui.track?.removeAttribute('aria-hidden');
     }
     this.previewPanel?.setCompactMode(compact);
-    this.previewPanel?.setFloatingToggleSuppressed(!compact);
     this.updateVirtualRangeAndRender();
     void bar.offsetHeight;
     this.styleSwitchRaf = requestAnimationFrame(() => {
@@ -459,7 +438,6 @@ export class TimelineView {
       if (this.destroyed) return;
       this.syncRailPlacement();
       this.options.onResize();
-      this.updateTimelineGeometry();
       this.updateVirtualRangeAndRender();
     }, this.resizeIdleDelay);
   }

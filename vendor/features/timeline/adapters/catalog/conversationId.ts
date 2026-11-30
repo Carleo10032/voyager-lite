@@ -10,10 +10,6 @@ const MAX_REGEX_INPUT_LENGTH = 2048;
 interface ConversationIdConfig {
   readonly siteId: string;
   readonly conversationIdPattern?: string;
-  /** Attribute holding the id the route pattern captures, on the turn's ancestor or in its item. */
-  readonly conversationIdAttribute?: string;
-  /** Element wrapping one exchange, searched when no ancestor of the turn carries the id. */
-  readonly turnItemSelector?: string;
 }
 
 /** Site prefixes isolate stars while preserving historical `claude:conv:<id>` keys. */
@@ -48,31 +44,4 @@ export function starConversationId(
 ): string | null {
   const id = buildConversationId(config, input);
   return !config.conversationIdPattern || id.startsWith(`${config.siteId}:conv:`) ? id : null;
-}
-
-/**
- * The conversation the host itself says a turn belongs to, as a star id:
- * from the nearest ancestor carrying the attribute (Claude's thread
- * container), else from inside the turn's item (ChatGPT puts it on the reply).
- * Null when the site names the attribute but the turn has none yet, or its
- * item names more than one conversation; undefined when the site names none.
- * Read live: the host may move a turn to another conversation.
- */
-export function turnConversationId(
-  config: ConversationIdConfig,
-  element: Element,
-): string | null | undefined {
-  const attribute = config.conversationIdAttribute;
-  if (!attribute) return undefined;
-  try {
-    const holder = `[${attribute}]`;
-    const own = element.closest(holder);
-    const item = own || !config.turnItemSelector ? null : element.closest(config.turnItemSelector);
-    const holders = own ? [own] : Array.from(item?.querySelectorAll(holder) ?? []);
-    const ids = new Set(holders.map((node) => node.getAttribute(attribute)?.trim() ?? ''));
-    const [id] = ids;
-    return ids.size === 1 && id ? `${config.siteId}:conv:${id}` : null;
-  } catch {
-    return null;
-  }
 }

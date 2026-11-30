@@ -48,7 +48,6 @@ export class TimelineStarText {
     content: string,
     text: string | undefined,
     conversationTitle: string,
-    account: string | undefined,
   ): Promise<void> {
     await StarredMessagesService.addStarredMessage({
       turnId,
@@ -58,7 +57,6 @@ export class TimelineStarText {
       conversationUrl: this.policy.url,
       conversationTitle,
       starredAt: Date.now(),
-      ...(account ? { account } : {}),
     });
   }
 

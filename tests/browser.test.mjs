@@ -17,7 +17,7 @@ test('real Chromium extension: four adapters, navigation, live settings, stars, 
  const context=await chromium.launchPersistentContext(profile,{headless:true,...(process.env.TEST_CHROMIUM ? {executablePath:process.env.TEST_CHROMIUM} : {channel:'chromium'}),args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`],viewport:{width:1280,height:850}});
  try{
   const worker=context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
-  await worker.evaluate(()=>chrome.storage.sync.set({language:'zh','gvTimeline:chatgpt:ScrollMode':'flow','gvTimeline:claude:ScrollMode':'flow','gvTimeline:grok:ScrollMode':'flow',geminiTimelineScrollMode:'flow'}));
+  await worker.evaluate(()=>chrome.storage.sync.set({language:'zh'}));
   const errors=[];
   context.on('weberror',error=>errors.push(error.error().message));
   await context.route('https://**/*',route=>route.fulfill({contentType:'text/html',body:html('')}));
@@ -27,16 +27,9 @@ test('real Chromium extension: four adapters, navigation, live settings, stars, 
    await page.goto(url);
    await page.waitForSelector('.timeline-dot');
    assert.equal(await page.locator('.timeline-dot').count(),3,`${name}: exactly one marker per user turn`);
+   assert.equal(await page.locator('.timeline-preview-toggle').count(),0,`${name}: no floating preview toggle`);
    await page.locator('.timeline-dot').last().click();
    await page.waitForFunction(()=>scrollY>300);
-   await page.locator('.timeline-preview-toggle').click();
-   const search=page.locator('.timeline-preview-search input');
-   await search.fill('第二条');
-   await page.waitForTimeout(200);
-   assert.equal(await page.locator('.timeline-preview-item').count(),1,`${name}: search filters turns`);
-   assert.equal(await page.locator('.timeline-preview-item mark').first().textContent(),'第二条',`${name}: deep match appears in the preview`);
-   await search.fill('');
-   await page.locator('.timeline-preview-toggle').click();
    // Long press is the upstream star gesture.
    const dot=page.locator('.timeline-dot').first();
    const beforePress=await page.evaluate(()=>scrollY);

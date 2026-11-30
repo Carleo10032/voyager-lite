@@ -6,7 +6,7 @@
 
 export const SAKURA_BASE_FRAME_MS = 1000 / 60;
 export const SAKURA_MAX_DPR = 1;
-export const SAKURA_SPRITE_SIZE = 48;
+const SAKURA_SPRITE_SIZE = 48;
 const SAKURA_SPRITE_SHAPE_HALF_SIZE = 18;
 
 type SakuraLayer = {
@@ -25,11 +25,6 @@ const SAKURA_LAYERS: readonly SakuraLayer[] = [
   // near — large, soft foreground
   { count: 16, size: [7.5, 11], speed: [0.4, 0.75], opacity: [0.4, 0.65], drift: [0.5, 1.0] },
 ] as const;
-
-export const FULL_SAKURA_PARTICLE_COUNT = SAKURA_LAYERS.reduce(
-  (total, layer) => total + layer.count,
-  0,
-);
 
 /** Somei-yoshino palette: extremely pale pinks, almost white. */
 const SAKURA_PALETTE = [
@@ -197,10 +192,6 @@ export class SakuraScene {
   dispose(): void {
     this.petals = [];
     this.petalSprites = [];
-  }
-
-  getParticleCount(): number {
-    return this.petals.length;
   }
 
   private createPetal(layer: SakuraLayer, randomY: boolean): Petal {

@@ -1,9 +1,9 @@
+/* Modified for Voyager Lite on 2026-11-30. See UPSTREAM.md for provenance and changes. */
 import { type ObservedTurn, TurnOwnership } from './turnOwnership';
 
 interface OwnershipSources {
   readonly routeId: () => string;
   readonly starId: () => string | null;
-  readonly turnConversation?: (element: Element) => string | null | undefined;
 }
 
 /** Route-scoped DOM evidence survives engine replacement; it contains no timeline state. */
@@ -36,16 +36,11 @@ export class CatalogTurnOwnership {
 
   /**
    * Whether a star written now on this turn is backed by what is on screen:
-   * the host's own conversation id for the turn where the site names one (the
-   * only thing that grants then), else the conversation the turn entered the
-   * page under.
+   * the conversation the turn entered the page under.
    */
   canStar(element: Element): boolean {
     const conversationId = this.sources.starId();
     if (conversationId === null || this.sources.routeId() !== this.observedRoute) return false;
-    const stated = this.sources.turnConversation?.(element);
-    return stated !== undefined
-      ? stated === conversationId
-      : this.owners.allows(element, conversationId);
+    return this.owners.allows(element, conversationId);
   }
 }

@@ -5,11 +5,6 @@ import type { TimelineMarker } from './types';
 export interface TimelineStoragePolicy {
   readonly conversationId: string;
   readonly url: string;
-  readonly settingsPrefix: string;
-  readonly stars: {
-    readonly matchLegacyConversations: boolean;
-    readonly resolveAccount: () => Promise<string | undefined>;
-  };
   /** Full-history aliases belong to stored records, never to DOM-window positions. */
   readonly resolveMountedTurnId: (id: string) => string | null;
   readonly resolveStoredTurnId: (id: string) => string | null;

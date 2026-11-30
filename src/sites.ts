@@ -7,5 +7,5 @@ export const sites = [
 ];
 export function siteForHost(host: string) { return sites.find(site => site.hosts.includes(host)); }
 export function configFor(site: typeof sites[number]): CatalogTimelineConfig {
-  return {...site, position:'right', pluginId:`lite.${site.siteId}`, coachmarkId:'lite-timeline'};
+  return {...site, position:'right'};
 }

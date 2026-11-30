@@ -47,21 +47,4 @@ export class TimelineHydration {
     this.pending = pending;
     return pending;
   }
-
-  edit(retry: () => Promise<void>, apply: () => void): void | Promise<void> {
-    if (this.ready) {
-      this.changed();
-      apply();
-    } else if (this.isCurrent() && this.status === 'failed') {
-      const revision = this.revision;
-      return retry().then(() => {
-        // A newer accepted choice wins over an older edit waiting for recovery.
-        if (this.ready && revision === this.revision) {
-          this.changed();
-          apply();
-        }
-      });
-    }
-    // Edits during the initial/pending read are refused, never queued over an unknown outline.
-  }
 }

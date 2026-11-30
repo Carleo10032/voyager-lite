@@ -38,12 +38,6 @@
   "timelineCompactOpenPreview": {
     "message": "打开时间线预览"
   },
-  "timelinePreviewSearch": {
-    "message": "搜索..."
-  },
-  "timelinePreviewNoResults": {
-    "message": "无结果"
-  },
   "timelinePreviewNoMessages": {
     "message": "暂无消息"
   },
