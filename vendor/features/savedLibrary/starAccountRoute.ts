@@ -1,4 +1,4 @@
-import { extractRouteUserIdFromUrl } from '@/core/services/AccountIsolationService';
+import { extractRouteUserIdFromUrl } from '@/core/utils/conversationIdentity';
 import type { SyncAccountScope } from '@/core/types/sync';
 
 import { starDeletionConversationIds, type StarState } from './starSyncData';

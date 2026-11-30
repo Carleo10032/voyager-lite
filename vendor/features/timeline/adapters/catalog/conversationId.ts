@@ -1,10 +1,11 @@
+/* Modified for Voyager Lite on 2026-11-30. See UPSTREAM.md for provenance and changes. */
 /**
  * Conversation ids for the navigator's starred messages. They are read from
  * the URL at the moment of each star read or write; markers never carry one.
  */
 import { hashString } from '@/core/utils/hash';
-import { MAX_REGEX_INPUT_LENGTH } from '@/features/plugins/sites/safeRegex';
-import type { SiteAdapter } from '@/features/plugins/types';
+
+const MAX_REGEX_INPUT_LENGTH = 2048;
 
 interface ConversationIdConfig {
   readonly siteId: string;
@@ -13,20 +14,6 @@ interface ConversationIdConfig {
   readonly conversationIdAttribute?: string;
   /** Element wrapping one exchange, searched when no ancestor of the turn carries the id. */
   readonly turnItemSelector?: string;
-}
-
-/**
- * A site's star namespace: its site.json id, and a manifest's route pattern over site.json's.
- * Stars already stored under a manifest pattern's ids depend on that order.
- */
-export function siteConversationConfig(
-  adapter: Pick<SiteAdapter, 'id' | 'conversationIdPattern'>,
-  manifestPattern?: string,
-): Pick<ConversationIdConfig, 'siteId' | 'conversationIdPattern'> {
-  return {
-    siteId: adapter.id,
-    conversationIdPattern: manifestPattern ?? adapter.conversationIdPattern,
-  };
 }
 
 /** Site prefixes isolate stars while preserving historical `claude:conv:<id>` keys. */

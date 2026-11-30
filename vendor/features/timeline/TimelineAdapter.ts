@@ -1,4 +1,3 @@
-import type { TimelineState } from './TimelineState';
 import type { TimelineStoragePolicy } from './TimelineStoragePolicy';
 import type { TimelineMarker } from './types';
 
@@ -22,16 +21,10 @@ export interface TimelineTurnSource {
   read(previous: TimelineMarker[]): TimelineTurnSnapshot;
   resolveLiveTarget?(hostTurnId: string): LiveNavigationTarget | null;
   count(): number;
+  mayChangeTurnCount?(records: MutationRecord[]): boolean;
   refresh(): boolean;
   observe(callback: MutationCallback): MutationObserver;
   stop(): void;
-}
-
-export interface TimelineTimestampOwner {
-  init(): Promise<void>;
-  update(previous: TimelineMarker[], next: TimelineMarker[]): void;
-  formatTooltipTimestamp(id: string): string | null;
-  destroy(): void;
 }
 
 /** Host facts for one route; the engine owns state, geometry and UI lifetime. */
@@ -41,6 +34,4 @@ export interface TimelineAdapter {
   readonly storage: TimelineStoragePolicy;
   readonly turns: TimelineTurnSource;
   viewport(element: HTMLElement): HTMLElement;
-  // Gemini's timestamp bridge subscribes to a page-lifetime history store independently of state.
-  timestamps(state: TimelineState): TimelineTimestampOwner | null;
 }

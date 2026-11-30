@@ -1,11 +1,10 @@
+/* Modified for Voyager Lite on 2026-11-30. See UPSTREAM.md for provenance and changes. */
 export type DotElement = HTMLButtonElement & {
   dataset: DOMStringMap & {
     targetTurnId?: string;
     markerIndex?: string;
   };
 };
-
-export type MarkerLevel = 1 | 2 | 3;
 
 export interface PreviewMarkerData {
   readonly id: string;
@@ -50,24 +49,4 @@ export type ExtGlobal = typeof globalThis & {
     };
     runtime?: { lastError?: { message: string } };
   };
-  browser?: {
-    storage?: {
-      sync?: {
-        get(k: Record<string, unknown>): Promise<Record<string, unknown>>;
-        set?(items: Record<string, unknown>): void;
-      };
-      onChanged?: {
-        addListener(cb: SyncSettingsListener): void;
-        removeListener?(cb: SyncSettingsListener): void;
-      };
-    };
-  };
 };
-
-export interface TimelinePositionData {
-  version?: number;
-  topPercent?: number;
-  leftPercent?: number;
-  top?: number;
-  left?: number;
-}

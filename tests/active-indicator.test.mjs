@@ -110,7 +110,7 @@ async function injectDist(page, contentJs, tokensCss, initialStorage = {}) {
   await page.addScriptTag({ content: contentJs });
 }
 
-test('gliding active indicator lights target only on arrival across platforms, styles, sides, and newly appended turns', { timeout: 90000 }, async () => {
+test('active and hovered timeline nodes use platform accent color with hover scale and no gliding overlay', { timeout: 90000 }, async () => {
   const [contentJs, tokensCss] = await Promise.all([
     fs.readFile(path.join(distDir, 'content.js'), 'utf8'),
     fs.readFile(path.join(distDir, 'tokens.css'), 'utf8'),
@@ -137,77 +137,64 @@ test('gliding active indicator lights target only on arrival across platforms, s
       );
       await page.goto(platform.url);
       await injectDist(page, contentJs, tokensCss);
-      await page.waitForSelector('.gv-timeline-active-indicator.gv-active-visible');
+      await page.waitForSelector('.timeline-dot.active');
 
-      // 1. Initial indicator aligns with active dot and has short 180ms transform transition
+      // 1. No gliding indicator overlay exists; active dot uses platform accent color directly.
       const initial = await page.evaluate(() => {
         const ind = document.querySelector('.gv-timeline-active-indicator');
+        const dots = [...document.querySelectorAll('.timeline-dot')];
         const activeDot = document.querySelector('.timeline-dot.active');
-        const indRect = ind.getBoundingClientRect();
-        const dotRect = activeDot.getBoundingClientRect();
-        const cs = getComputedStyle(ind);
+        const idleDot = dots.find((d) => !d.classList.contains('active'));
+        const activeCs = getComputedStyle(activeDot, '::after');
+        const idleCs = getComputedStyle(idleDot, '::after');
         return {
-          pointerEvents: cs.pointerEvents,
-          opacity: parseFloat(cs.opacity),
-          indicatorBg: cs.backgroundColor,
-          transitionProperty: cs.transitionProperty,
-          transitionDuration: cs.transitionDuration,
-          dy: Math.abs((indRect.top + indRect.height / 2) - (dotRect.top + dotRect.height / 2)),
-          dx: Math.abs((indRect.left + indRect.width / 2) - (dotRect.left + dotRect.width / 2)),
-          offsetBefore: ind.style.getPropertyValue('--gv-active-offset'),
+          hasOverlay: !!ind,
+          activeBg: activeCs.backgroundColor,
+          idleBg: idleCs.backgroundColor,
+          transitionProperty: activeCs.transitionProperty,
+          transitionDuration: activeCs.transitionDuration,
         };
       });
-      assert.equal(initial.pointerEvents, 'none', `${platform.name}: indicator never blocks pointer events`);
-      assert.equal(initial.opacity, 1, `${platform.name}: indicator visible on active dot`);
-      assert.match(initial.transitionProperty, /transform/, `${platform.name}: indicator animates transform`);
-      assert.match(initial.transitionDuration, /0\.18s/, `${platform.name}: indicator uses short 180ms glide`);
-      assert.ok(initial.dy <= 1.2, `${platform.name}: initial indicator Y aligned (dy=${initial.dy})`);
-      assert.ok(initial.dx <= 1.2, `${platform.name}: initial indicator X aligned (dx=${initial.dx})`);
+      assert.equal(initial.hasOverlay, false, `${platform.name}: no gliding overlay indicator`);
+      assert.notEqual(initial.activeBg, initial.idleBg, `${platform.name}: active dot uses distinct accent color`);
+      assert.match(initial.transitionProperty, /background-color/, `${platform.name}: active dot fades color`);
+      assert.match(initial.transitionProperty, /transform/, `${platform.name}: dot animates hover scale`);
 
-      // 2. Hovering target dot must NOT prematurely paint it with active accent color
+      // 2. Hovering a dots node paints it in accent color AND scales it up (~1.25x).
       const lastDot = page.locator('.timeline-dot').last();
       await lastDot.hover();
-      await page.waitForTimeout(140);
-      const hoveredBg = await page.evaluate(() => {
+      await page.waitForTimeout(200);
+      const hovered = await page.evaluate(() => {
         const target = document.querySelectorAll('.timeline-dot')[2];
-        return getComputedStyle(target, '::after').backgroundColor;
-      });
-      assert.notEqual(
-        hoveredBg,
-        initial.indicatorBg,
-        `${platform.name}: hovered target dot stays neutral before indicator arrives`,
-      );
-
-      // 3. Clicking target dot keeps underlying dot neutral while indicator glides and lands on it
-      await lastDot.click();
-      const targetAfterClickBg = await page.evaluate(() => {
-        const target = document.querySelectorAll('.timeline-dot')[2];
-        return getComputedStyle(target, '::after').backgroundColor;
-      });
-      assert.notEqual(
-        targetAfterClickBg,
-        initial.indicatorBg,
-        `${platform.name}: clicked target dot does not prematurely paint active accent color`,
-      );
-
-      await page.waitForFunction(() => !document.querySelector('.gv-navigation-veil'));
-      await page.waitForTimeout(260);
-      const afterClick = await page.evaluate(() => {
-        const ind = document.querySelector('.gv-timeline-active-indicator');
-        const activeDot = document.querySelector('.timeline-dot.active');
-        const indRect = ind.getBoundingClientRect();
-        const dotRect = activeDot.getBoundingClientRect();
+        const cs = getComputedStyle(target, '::after');
+        const m = cs.transform.match(/^matrix\(([^,]+),/);
         return {
-          offsetAfter: ind.style.getPropertyValue('--gv-active-offset'),
+          bg: cs.backgroundColor,
+          scale: m ? parseFloat(m[1]) : 1,
+        };
+      });
+      assert.equal(hovered.bg, initial.activeBg, `${platform.name}: hovered dot uses platform accent color`);
+      assert.ok(hovered.scale >= 1.2 && hovered.scale <= 1.3, `${platform.name}: hovered dot scales up (~1.25x, got ${hovered.scale})`);
+
+      // 3. Clicking switches active dot directly (old fades to idle, new stays accent).
+      await lastDot.click();
+      await page.waitForFunction(() => !document.querySelector('.gv-navigation-veil'));
+      await page.mouse.move(10, 10);
+      await page.waitForTimeout(200);
+      const afterClick = await page.evaluate(() => {
+        const dots = [...document.querySelectorAll('.timeline-dot')];
+        const activeDot = document.querySelector('.timeline-dot.active');
+        return {
           activeIndex: activeDot.dataset.markerIndex,
-          dy: Math.abs((indRect.top + indRect.height / 2) - (dotRect.top + dotRect.height / 2)),
+          firstBg: getComputedStyle(dots[0], '::after').backgroundColor,
+          lastBg: getComputedStyle(dots[2], '::after').backgroundColor,
         };
       });
       assert.equal(afterClick.activeIndex, '2', `${platform.name}: last dot became active`);
-      assert.notEqual(afterClick.offsetAfter, initial.offsetBefore, `${platform.name}: indicator moved to new offset`);
-      assert.ok(afterClick.dy <= 1.2, `${platform.name}: indicator landed on clicked dot (dy=${afterClick.dy})`);
+      assert.equal(afterClick.firstBg, initial.idleBg, `${platform.name}: previous dot faded back to idle color`);
+      assert.equal(afterClick.lastBg, initial.activeBg, `${platform.name}: newly active dot shows accent color`);
 
-      // 4. Appending a new turn glides indicator smoothly onto new dot (without snapping)
+      // 4. Appending a new turn lights up the new dot in accent color.
       await page.evaluate((newTurnHtml) => {
         const scroller =
           document.querySelector('[data-app-action-timeline-scroll]') ||
@@ -218,28 +205,21 @@ test('gliding active indicator lights target only on arrival across platforms, s
         scroller.scrollTop = scroller.scrollHeight;
       }, platform.turn('第四条新消息', 't4'));
       await page.waitForFunction(() => document.querySelectorAll('.timeline-dot').length === 4);
-      await page.waitForTimeout(260);
+      await page.waitForTimeout(200);
       const afterAppend = await page.evaluate(() => {
-        const dots = document.querySelectorAll('.timeline-dot');
-        const ind = document.querySelector('.gv-timeline-active-indicator');
+        const dots = [...document.querySelectorAll('.timeline-dot')];
         const activeDot = document.querySelector('.timeline-dot.active');
-        const indRect = ind.getBoundingClientRect();
-        const dotRect = activeDot.getBoundingClientRect();
         return {
           count: dots.length,
           activeIndex: activeDot.dataset.markerIndex,
-          hasNoTransition: ind.classList.contains('gv-no-transition'),
-          visible: ind.classList.contains('gv-active-visible'),
-          dy: Math.abs((indRect.top + indRect.height / 2) - (dotRect.top + dotRect.height / 2)),
+          activeBg: getComputedStyle(activeDot, '::after').backgroundColor,
         };
       });
       assert.equal(afterAppend.count, 4, `${platform.name}: 4th dot added`);
       assert.equal(afterAppend.activeIndex, '3', `${platform.name}: newly appended turn becomes active`);
-      assert.equal(afterAppend.hasNoTransition, false, `${platform.name}: indicator glides without no-transition snap`);
-      assert.equal(afterAppend.visible, true, `${platform.name}: indicator remains visible`);
-      assert.ok(afterAppend.dy <= 1.2, `${platform.name}: indicator landed on newly appended dot (dy=${afterAppend.dy})`);
+      assert.equal(afterAppend.activeBg, initial.activeBg, `${platform.name}: new active dot uses accent color`);
 
-      // 5. Verify Ruler & Compact styles + Left/Right rail mirroring + neutral Ruler hover on Gemini
+      // 5. Verify Ruler & Compact active accent colors on Gemini.
       if (platform.name === 'Gemini') {
         for (const style of ['ruler', 'compact', 'dots']) {
           for (const side of ['left', 'right']) {
@@ -252,103 +232,19 @@ test('gliding active indicator lights target only on arrival across platforms, s
               },
               { nextStyle: style, nextSide: side },
             );
-            await page.waitForTimeout(240);
-            const geom = await page.evaluate(() => {
-              const ind = document.querySelector('.gv-timeline-active-indicator');
-              const activeDot = document.querySelector('.timeline-dot.active');
-              const indRect = ind.getBoundingClientRect();
-              const dotRect = activeDot.getBoundingClientRect();
-              return {
-                width: indRect.width,
-                height: indRect.height,
-                dy: Math.abs((indRect.top + indRect.height / 2) - (dotRect.top + dotRect.height / 2)),
-              };
-            });
-            assert.ok(geom.width >= 4 && geom.height >= 2, `Gemini ${style}/${side}: indicator has painted geometry`);
-            assert.ok(geom.dy <= 1.2, `Gemini ${style}/${side}: indicator Y aligned (dy=${geom.dy})`);
+            await page.waitForTimeout(120);
+            const activeBg = await page.evaluate(() =>
+              getComputedStyle(document.querySelector('.timeline-dot.active'), '::after').backgroundColor,
+            );
+            assert.equal(activeBg, initial.activeBg, `Gemini ${style}/${side}: active node uses accent color`);
           }
         }
-
-        // Verify Ruler hover keeps non-active tick neutral, glides+stretches in one GPU transform,
-        // and syncs wave width on in-place hover
-        await page.evaluate(() => window.__setSync({ geminiTimelineStyle: 'ruler', geminiTimelineSide: 'right' }));
-        await page.waitForTimeout(100);
-        await page.locator('.timeline-dot').first().hover();
-        await page.waitForTimeout(140);
-        const rulerNonActiveHover = await page.evaluate(() => ({
-          indBg: getComputedStyle(document.querySelector('.gv-timeline-active-indicator')).backgroundColor,
-          hoveredBg: getComputedStyle(document.querySelector('.timeline-dot'), '::after').backgroundColor,
-          beforeRectW: document.querySelector('.gv-timeline-active-indicator').getBoundingClientRect().width,
-        }));
-        assert.notEqual(
-          rulerNonActiveHover.hoveredBg,
-          rulerNonActiveHover.indBg,
-          'Gemini ruler: hovering non-active tick stays neutral',
-        );
-        assert.ok(
-          Math.abs(rulerNonActiveHover.beforeRectW - 7.5) <= 0.5,
-          `Gemini ruler: unhovered active indicator is 7.5px (${rulerNonActiveHover.beforeRectW}px)`,
-        );
-        // Click hovered first dot (32px) from active last dot (7.5px) and verify single synchronized transform transition
-        const rulerGlidePromise = page.evaluate(
-          () =>
-            new Promise((resolve) => {
-              const ind = document.querySelector('.gv-timeline-active-indicator');
-              const startY = ind.getBoundingClientRect().top;
-              const startW = ind.getBoundingClientRect().width;
-              const samples = [];
-              const t0 = performance.now();
-              const tick = () => {
-                const r = ind.getBoundingClientRect();
-                samples.push({
-                  t: performance.now() - t0,
-                  y: r.top,
-                  w: r.width,
-                  transition: getComputedStyle(ind).transitionDuration,
-                });
-                if (performance.now() - t0 < 230) requestAnimationFrame(tick);
-                else resolve({ startY, startW, samples });
-              };
-              requestAnimationFrame(tick);
-            }),
-        );
-        await page.locator('.timeline-dot').first().click();
-        const rulerGlide = await rulerGlidePromise;
-        const finalSample = rulerGlide.samples.at(-1);
-        assert.ok(
-          Math.abs(finalSample.w - 32) <= 0.6,
-          `Gemini ruler: active indicator smoothly stretched to 32px (${finalSample.w}px)`,
-        );
-        // Verify proportional Y and width progress during the glide (both driven by the same 180ms transform)
-        const midSamples = rulerGlide.samples.filter(
-          (s) => Math.abs(s.y - rulerGlide.startY) > 4 && Math.abs(s.y - finalSample.y) > 2,
-        );
-        for (const s of midSamples) {
-          const yProg = (s.y - rulerGlide.startY) / (finalSample.y - rulerGlide.startY);
-          const wProg = (s.w - rulerGlide.startW) / (finalSample.w - rulerGlide.startW);
-          assert.ok(
-            Math.abs(yProg - wProg) <= 0.15,
-            `Gemini ruler: width progress (${wProg.toFixed(2)}) matches Y progress (${yProg.toFixed(2)})`,
-          );
-        }
-        await page.waitForFunction(() => !document.querySelector('.gv-navigation-veil'));
-        await page.waitForTimeout(200);
-        // Now hover away (pointerleave) and verify active indicator collapses cleanly back to 7.5px
-        await page.mouse.move(10, 10);
-        await page.waitForTimeout(140);
-        const collapsedWidth = await page.evaluate(
-          () => document.querySelector('.gv-timeline-active-indicator').getBoundingClientRect().width,
-        );
-        assert.ok(
-          Math.abs(collapsedWidth - 7.5) <= 0.5,
-          `Gemini ruler: pointerleave restores active indicator to 7.5px (${collapsedWidth}px)`,
-        );
       }
 
       await context.close();
     }
 
-    // 6. Reduced motion disables transitions while preserving active alignment
+    // 6. Reduced motion disables transitions.
     const rmContext = await browser.newContext({
       viewport: { width: 1280, height: 800 },
       reducedMotion: 'reduce',
@@ -366,12 +262,263 @@ test('gliding active indicator lights target only on arrival across platforms, s
     );
     await rmPage.goto(PLATFORMS[2].url);
     await injectDist(rmPage, contentJs, tokensCss);
-    await rmPage.waitForSelector('.gv-timeline-active-indicator.gv-active-visible');
+    await rmPage.waitForSelector('.timeline-dot.active');
     const rmDuration = await rmPage.evaluate(() =>
-      getComputedStyle(document.querySelector('.gv-timeline-active-indicator')).transitionDuration,
+      getComputedStyle(document.querySelector('.timeline-dot.active'), '::after').transitionDuration,
     );
-    assert.equal(rmDuration, '0s', 'prefers-reduced-motion disables indicator transition');
+    assert.equal(rmDuration, '0s', 'prefers-reduced-motion disables dot transitions');
     await rmContext.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test('hovering previous timeline nodes stays stable during post-send streaming and dense sweeps', { timeout: 60000 }, async () => {
+  const [contentJs, tokensCss] = await Promise.all([
+    fs.readFile(path.join(distDir, 'content.js'), 'utf8'),
+    fs.readFile(path.join(distDir, 'tokens.css'), 'utf8'),
+  ]);
+
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const platform = PLATFORMS[2]; // Gemini
+    for (const style of ['dots', 'ruler']) {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
+      const page = await context.newPage();
+      await page.route('https://**/*', (route) =>
+        route.fulfill({
+          contentType: 'text/html',
+          body: buildHtml(
+            platform.wrap(
+              [
+                platform.turn('第一条消息', 's1'),
+                platform.turn('第二条消息', 's2'),
+                platform.turn('第三条消息', 's3'),
+                platform.turn('第四条消息', 's4'),
+              ].join(''),
+            ),
+          ),
+        }),
+      );
+      await page.goto(platform.url);
+      await injectDist(page, contentJs, tokensCss, { geminiTimelineStyle: style });
+      await page.waitForSelector('.timeline-dot.active');
+
+      // Append a newly sent turn with immediate continuous streaming (every 60ms).
+      await page.evaluate((newTurnHtml) => {
+        const scroller = document.querySelector('infinite-scroller');
+        scroller.insertAdjacentHTML('beforeend', newTurnHtml);
+        scroller.scrollTop = scroller.scrollHeight;
+        const reply = scroller.querySelector('#s5 model-response');
+        let n = 0;
+        const timer = setInterval(() => {
+          n++;
+          reply.textContent += ` 片段${n}`;
+          scroller.scrollTop = scroller.scrollHeight;
+          if (n >= 10) clearInterval(timer);
+        }, 60);
+      }, platform.turn('第五条新消息', 's5'));
+
+      // Turn count change must flush promptly instead of being starved by streaming mutations.
+      await page.waitForFunction(() => document.querySelectorAll('.timeline-dot').length === 5, null, { timeout: 200 });
+      await page.waitForTimeout(220);
+
+      // Click earlier dot 0 (giving it focus), then hover later dot 1 while streaming triggers
+      // refreshCurrent(): hovered dot 1 must stay active in the tooltip rather than jumping back to focused dot 0.
+      await page.locator('.timeline-dot').nth(0).click();
+      await page.waitForFunction(() => !document.querySelector('.gv-navigation-veil'));
+      const dot1Box = await page.locator('.timeline-dot').nth(1).boundingBox();
+      await page.mouse.move(dot1Box.x + dot1Box.width / 2, dot1Box.y + dot1Box.height / 2);
+      await page.waitForFunction(
+        () =>
+          document.querySelector('#gemini-timeline-tooltip')?.classList.contains('visible') &&
+          document.querySelector('#gemini-timeline-tooltip .gv-timeline-ruler-prompt')?.textContent === '第二条消息',
+      );
+
+      // Continue streaming during hover so recalc + refreshCurrent() run while dot 0 has focus and dot 1 has hover.
+      const stability = await page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            const bar = document.querySelector('.gemini-timeline-bar');
+            const tip = document.querySelector('#gemini-timeline-tooltip');
+            const reply = document.querySelector('#s5 model-response');
+            let extra = 0;
+            const streamTimer = setInterval(() => {
+              extra++;
+              reply.textContent += ` 续流${extra}`;
+              if (extra >= 6) clearInterval(streamTimer);
+            }, 60);
+            let sameDotMouseOuts = 0;
+            const onOut = (e) => {
+              const from = e.target?.closest?.('.timeline-dot');
+              const to = e.relatedTarget?.closest?.('.timeline-dot');
+              if (from && from === to) sameDotMouseOuts++;
+            };
+            bar.addEventListener('mouseout', onOut);
+            let visibleDropped = false;
+            const tipObserver = new MutationObserver(() => {
+              if (!tip.classList.contains('visible')) visibleDropped = true;
+            });
+            tipObserver.observe(tip, { attributes: true, attributeFilter: ['class'] });
+            const hoveredIndices = new Set();
+            const promptTexts = new Set();
+            const t0 = performance.now();
+            const tick = () => {
+              const hovered = bar.querySelector('.timeline-dot:hover');
+              hoveredIndices.add(hovered?.dataset.markerIndex ?? 'none');
+              promptTexts.add(tip.querySelector('.gv-timeline-ruler-prompt')?.textContent ?? '');
+              if (performance.now() - t0 < 550) requestAnimationFrame(tick);
+              else {
+                clearInterval(streamTimer);
+                bar.removeEventListener('mouseout', onOut);
+                tipObserver.disconnect();
+                resolve({
+                  hoveredIndices: [...hoveredIndices],
+                  promptTexts: [...promptTexts],
+                  sameDotMouseOuts,
+                  visibleDropped,
+                  dot0Focused: document.activeElement === bar.querySelectorAll('.timeline-dot')[0],
+                  rulerCrestWidth:
+                    bar.classList.contains('gv-timeline-style-ruler')
+                      ? bar.querySelectorAll('.timeline-dot')[1].style.getPropertyValue('--gv-timeline-ruler-width')
+                      : null,
+                });
+              }
+            };
+            requestAnimationFrame(tick);
+          }),
+      );
+
+      assert.equal(stability.dot0Focused, true, `${style}: earlier dot 0 still holds focus`);
+      assert.deepEqual(stability.hoveredIndices, ['1'], `${style}: previous dot keeps uninterrupted :hover during streaming`);
+      assert.deepEqual(stability.promptTexts, ['第二条消息'], `${style}: streaming refreshCurrent keeps hovered dot 1 instead of jumping back to focused dot 0`);
+      assert.equal(stability.sameDotMouseOuts, 0, `${style}: ::after does not fire spurious same-dot mouseout`);
+      assert.equal(stability.visibleDropped, false, `${style}: tooltip stays visible without class flicker`);
+      if (style === 'ruler') {
+        assert.equal(stability.rulerCrestWidth, '32px', 'ruler: wave crest stays anchored on hovered previous tick');
+      }
+
+      // Sweeping from dot 1 to dot 0 must keep .visible continuously (observed via MutationObserver)
+      // and update tooltip content to the destination dot.
+      const dot0Box = await page.locator('.timeline-dot').nth(0).boundingBox();
+      await page.evaluate(() => {
+        const tip = document.querySelector('#gemini-timeline-tooltip');
+        window.__sweepVisibleDropped = false;
+        window.__sweepObserver = new MutationObserver(() => {
+          if (!tip.classList.contains('visible')) window.__sweepVisibleDropped = true;
+        });
+        window.__sweepObserver.observe(tip, { attributes: true, attributeFilter: ['class'] });
+      });
+      await page.mouse.move(dot0Box.x + dot0Box.width / 2, dot0Box.y + dot0Box.height / 2, { steps: 6 });
+      await page.waitForTimeout(60);
+      const sweepResult = await page.evaluate(() => {
+        window.__sweepObserver.disconnect();
+        const tip = document.querySelector('#gemini-timeline-tooltip');
+        return {
+          visibleDropped: window.__sweepVisibleDropped,
+          visibleNow: tip.classList.contains('visible'),
+          prompt: tip.querySelector('.gv-timeline-ruler-prompt')?.textContent ?? '',
+        };
+      });
+      assert.equal(sweepResult.visibleDropped, false, `${style}: sweeping between dots never removes .visible`);
+      assert.equal(sweepResult.visibleNow, true, `${style}: tooltip remains visible on destination dot`);
+      assert.equal(sweepResult.prompt, '第一条消息', `${style}: tooltip content updated to destination dot 0`);
+
+      await context.close();
+    }
+
+    // Dense (>21 turns, fractional gap) hit-boxes must have zero dead hover gaps between adjacent dots.
+    const denseContext = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+    const densePage = await denseContext.newPage();
+    const turns = Array.from({ length: 26 }, (_, i) => platform.turn(`消息 ${i + 1}`, `d${i + 1}`)).join('');
+    await densePage.route('https://**/*', (route) =>
+      route.fulfill({ contentType: 'text/html', body: buildHtml(platform.wrap(turns)) }),
+    );
+    await densePage.goto(platform.url);
+    await injectDist(densePage, contentJs, tokensCss, { geminiTimelineStyle: 'dots' });
+    await densePage.waitForFunction(() => document.querySelectorAll('.timeline-dot').length === 26);
+
+    const bounds = await densePage.evaluate(() => {
+      const dots = [...document.querySelectorAll('.timeline-dot')];
+      const first = dots[2].getBoundingClientRect();
+      const last = dots[8].getBoundingClientRect();
+      return { x: first.left + first.width / 2, yStart: Math.ceil(first.top + 2), yEnd: Math.floor(last.bottom - 2) };
+    });
+    let deadPixels = 0;
+    for (let y = bounds.yStart; y <= bounds.yEnd; y += 1) {
+      await densePage.mouse.move(bounds.x, y);
+      const hasHover = await densePage.evaluate(() => !!document.querySelector('.timeline-dot:hover'));
+      if (!hasHover) deadPixels++;
+    }
+    assert.equal(deadPixels, 0, 'dense fractional-gap timeline has zero dead hover pixels between adjacent dots');
+    await denseContext.close();
+
+    // Hover lower half of ruler tick first, then append a new turn with mouse stationary:
+    // once recentering slides the next tick under the cursor, longest 32px crest and tooltip must stay aligned.
+    const rulerShiftContext = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
+    const rulerShiftPage = await rulerShiftContext.newPage();
+    await rulerShiftPage.route('https://**/*', (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: buildHtml(
+          platform.wrap(
+            [
+              platform.turn('第一条消息', 'rs1'),
+              platform.turn('第二条消息', 'rs2'),
+              platform.turn('第三条消息', 'rs3'),
+              platform.turn('第四条消息', 'rs4'),
+            ].join(''),
+          ),
+        ),
+      }),
+    );
+    await rulerShiftPage.goto(platform.url);
+    await injectDist(rulerShiftPage, contentJs, tokensCss, { geminiTimelineStyle: 'ruler' });
+    await rulerShiftPage.waitForSelector('.timeline-dot.active');
+
+    // Park stationary pointer in the lower half of tick 1 (第二条消息) before appending turn 5.
+    const tick1Box = await rulerShiftPage.locator('.timeline-dot').nth(1).boundingBox();
+    await rulerShiftPage.mouse.move(tick1Box.x + tick1Box.width / 2, tick1Box.y + tick1Box.height - 2);
+    await rulerShiftPage.waitForFunction(
+      () =>
+        document.querySelector('#gemini-timeline-tooltip .gv-timeline-ruler-prompt')?.textContent === '第二条消息' &&
+        document.querySelectorAll('.timeline-dot')[1].style.getPropertyValue('--gv-timeline-ruler-width') === '32px',
+    );
+
+    // Append turn 5 without moving the mouse; ticks shift up by 7px so tick 2 (第三条消息) slides under the cursor.
+    await rulerShiftPage.evaluate((newTurnHtml) => {
+      const scroller = document.querySelector('infinite-scroller');
+      scroller.insertAdjacentHTML('beforeend', newTurnHtml);
+      scroller.scrollTop = scroller.scrollHeight;
+    }, platform.turn('第五条消息', 'rs5'));
+    await rulerShiftPage.waitForFunction(() => document.querySelectorAll('.timeline-dot').length === 5);
+    await rulerShiftPage.waitForTimeout(260);
+
+    const alignedAfterShift = await rulerShiftPage.evaluate(() => {
+      const dots = [...document.querySelectorAll('.timeline-dot')];
+      const hovered = document.querySelector('.timeline-dot:hover');
+      const crest = dots.find((d) => d.style.getPropertyValue('--gv-timeline-ruler-width') === '32px');
+      const tipPrompt = document.querySelector('#gemini-timeline-tooltip .gv-timeline-ruler-prompt')?.textContent ?? '';
+      return {
+        hoveredIndex: hovered?.dataset.markerIndex ?? null,
+        hoveredLabel: hovered?.getAttribute('aria-label') ?? null,
+        crestIndex: crest?.dataset.markerIndex ?? null,
+        crestLabel: crest?.getAttribute('aria-label') ?? null,
+        tipPrompt,
+      };
+    });
+    assert.equal(alignedAfterShift.hoveredIndex, '2', 'recentering slid tick 2 under the stationary mouse');
+    assert.equal(
+      alignedAfterShift.crestIndex,
+      alignedAfterShift.hoveredIndex,
+      'longest 32px ruler tick stays aligned with the live hovered tick after layout shift',
+    );
+    assert.equal(
+      alignedAfterShift.tipPrompt,
+      alignedAfterShift.crestLabel,
+      'ruler tooltip and longest 32px crest point to the exact same message',
+    );
+    await rulerShiftContext.close();
   } finally {
     await browser.close();
   }

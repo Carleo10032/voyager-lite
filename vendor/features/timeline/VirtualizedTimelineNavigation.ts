@@ -228,52 +228,16 @@ export class VirtualizedTimelineNavigation {
       return;
     }
 
-    // Account for host top header (~48px) and floating composer (~80px) so a turn switches
-    // as soon as it visually leaves the readable viewport band, without switching mid-reply.
-    const topInset = Math.min(48, Math.round(viewportHeight * 0.08));
-    const bottomInset = Math.min(80, Math.round(viewportHeight * 0.12));
-    const bandTop = currentScrollTop + topInset;
-    const bandBottom = Math.max(bandTop + 1, currentScrollTop + viewportHeight - bottomInset);
-    const turnEnd = (index: number): number =>
-      index + 1 < count
-        ? this.markerTops[index + 1]
-        : Math.max(scrollHeight, this.markerTops[index] + 1);
-
-    const lastAtOrBefore = (threshold: number): number => {
-      let low = 0;
-      let high = count;
-      while (low < high) {
-        const mid = (low + high) >> 1;
-        if (this.markerTops[mid] <= threshold) low = mid + 1;
-        else high = mid;
-      }
-      return Math.max(0, Math.min(count - 1, low - 1));
-    };
-    const lastStrictlyBefore = (threshold: number): number => {
-      let low = 0;
-      let high = count;
-      while (low < high) {
-        const mid = (low + high) >> 1;
-        if (this.markerTops[mid] < threshold) low = mid + 1;
-        else high = mid;
-      }
-      return Math.max(0, Math.min(count - 1, low - 1));
-    };
-
-    const activeIndex = this.activeTurnId
-      ? this.markers.findIndex((marker) => marker.id === this.activeTurnId)
-      : -1;
-    if (activeIndex >= 0) {
-      const start = this.markerTops[activeIndex];
-      const end = turnEnd(activeIndex);
-      if (end > bandTop && start < bandBottom) return;
-      const nextIndex = end <= bandTop ? lastAtOrBefore(bandTop) : lastStrictlyBefore(bandBottom);
-      this.setActiveTurn(this.markers[nextIndex]?.id ?? null);
-      return;
-    }
-
+    // Switch active highlight as soon as a sent user turn crosses the viewport midpoint.
     const ref = currentScrollTop + viewportHeight * ACTIVE_ANCHOR;
-    this.setActiveTurn(this.markers[lastAtOrBefore(ref)]?.id ?? null);
+    let low = 0;
+    let high = count;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (this.markerTops[mid] <= ref) low = mid + 1;
+      else high = mid;
+    }
+    this.setActiveTurn(this.markers[Math.max(0, Math.min(count - 1, low - 1))]?.id ?? null);
   };
 
   private setScrollTarget(target: HTMLElement | Window | null): void {

@@ -1,18 +1,17 @@
+/* Modified for Voyager Lite on 2026-11-30. See UPSTREAM.md for provenance and changes. */
 import { StarredMessagesService } from '@/features/savedLibrary/StarredMessagesService';
 import type { StarredMessage, StarredMessagesData } from '@/features/savedLibrary/starTypes';
 import { findMatchingStarredMessages } from '@/pages/content/timeline/starredLookup';
 
-import { TimelineHierarchy } from './TimelineHierarchy';
 import { TimelineHydration } from './TimelineHydration';
 import { TimelineStarText } from './TimelineStarText';
 import type { TimelineStoragePolicy } from './TimelineStoragePolicy';
 import { resolveStarredDisplay } from './starredResolution';
 import type { TimelineMarker } from './types';
 
-/** Conversation-scoped stars, hierarchy and mounted-text enrichment. */
+/** Conversation-scoped stars and mounted-text enrichment. */
 export class TimelineState {
   readonly conversationId: string;
-  readonly hierarchy: TimelineHierarchy;
   markers: TimelineMarker[] = [];
   readonly markerMap = new Map<string, TimelineMarker>();
   private destroyed = false;
@@ -20,7 +19,6 @@ export class TimelineState {
   private starred = new Set<string>();
   private starWrites: Promise<void> = Promise.resolve();
   private readonly starHydration = new TimelineHydration(() => this.isCurrent);
-  private readonly hierarchyHydration = new TimelineHydration(() => this.isCurrent);
   private starDisplayOverride = new Map<string, boolean>();
   private starStorageIdsByMarkerId = new Map<string, string[]>();
   private onChromeStorageChanged:
@@ -32,12 +30,6 @@ export class TimelineState {
   ) {
     this.conversationId = policy.conversationId;
     this.starText = new TimelineStarText(policy, () => this.isCurrent);
-    this.hierarchy = new TimelineHierarchy(
-      policy,
-      onChange,
-      (id) => this.canEdit(id),
-      this.hierarchyHydration,
-    );
   }
   private get url(): string {
     return this.policy.url;
@@ -55,9 +47,7 @@ export class TimelineState {
   private async initialize(): Promise<void> {
     if (!this.isCurrent) return;
     this.listen();
-    // Outline readiness is independent of an unrelated Saved Library request.
-    const hierarchyRead = this.hierarchy.init();
-    await Promise.all([hierarchyRead, this.readStars()]);
+    await this.readStars();
   }
   replaceMarkers(markers: TimelineMarker[]): void {
     this.markers = markers;
@@ -75,8 +65,6 @@ export class TimelineState {
           if (starredData) {
             this.applySharedStarredData(starredData);
           }
-
-          this.hierarchy.applyStorageChanges(changes);
         }
       };
       chrome.storage.onChanged.addListener(this.onChromeStorageChanged);
@@ -85,7 +73,6 @@ export class TimelineState {
   destroy(): void {
     this.destroyed = true;
     this.starText.destroy();
-    this.hierarchy.destroy();
     if (this.onChromeStorageChanged)
       chrome.storage.onChanged.removeListener(this.onChromeStorageChanged);
   }

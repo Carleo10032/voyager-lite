@@ -89,6 +89,12 @@ function createMiniDom() {
       if (el.tagName.toLowerCase() !== tagMatch[1].toLowerCase()) return false;
       rest = sel.slice(tagMatch[0].length);
     }
+    const classRe = /\.([a-zA-Z0-9_-]+)/g;
+    let cm;
+    while ((cm = classRe.exec(rest)) !== null) {
+      const cls = (el.getAttribute('class') ?? '').split(/\s+/);
+      if (!cls.includes(cm[1])) return false;
+    }
     const attrRe = /\[([^\]=]+)(?:="([^"]*)")?\]/g;
     let m;
     while ((m = attrRe.exec(rest)) !== null) {
@@ -979,7 +985,7 @@ test('appending a new visible turn automatically advances the active marker and 
   nav.destroy();
 });
 
-test('active marker switches when the current turn leaves the readable viewport instead of mid-reply', () => {
+test('active marker switches when a sent user turn crosses the viewport midpoint', () => {
   let now = 1000;
   const listeners = new Map();
   const viewport = {
@@ -1043,36 +1049,38 @@ test('active marker switches when the current turn leaves the readable viewport 
     resolveStoredId: (id) => id,
     onActiveChange: () => {},
     onScroll: () => {},
-    animateRunner: () => {},
   });
   nav.setViewport(viewport);
   nav.computeActiveByScroll();
   assert.equal(nav.activeTurnId, 't1');
 
-  // Midpoint of t1's 3000px reply (1800) must stay on t1 instead of jumping early to t2.
+  // Midpoint of t1's 3000px reply (ref = 1800 + 400 = 2200 < t2 at 3100) stays on t1.
   viewport.scrollTop = 1800;
   nav.computeActiveByScroll();
   assert.equal(nav.activeTurnId, 't1', 'stays on t1 through the middle of its long reply');
 
-  // Still visible near top edge (t1 ends at 3100, bandTop = 3020 + 48 = 3068 < 3100).
-  viewport.scrollTop = 3020;
+  // Just before t2 reaches viewport midpoint (ref = 2699 + 400 = 3099 < 3100): still t1.
+  viewport.scrollTop = 2699;
   nav.computeActiveByScroll();
-  assert.equal(nav.activeTurnId, 't1', 'stays on t1 while its bottom is still visible');
+  assert.equal(nav.activeTurnId, 't1', 'stays on t1 until t2 reaches screen midpoint');
 
-  // t1 disappears behind top header (bandTop = 3052 + 48 = 3100 >= 3100): switches to t2.
-  viewport.scrollTop = 3052;
+  // t2 crosses viewport midpoint (ref = 2700 + 400 = 3100 >= 3100): switches to t2 immediately.
+  viewport.scrollTop = 2700;
   nav.computeActiveByScroll();
-  assert.equal(nav.activeTurnId, 't2', 'switches to t2 once t1 leaves the viewport top');
+  assert.equal(nav.activeTurnId, 't2', 'switches to t2 once t2 reaches screen midpoint');
 
-  // Scrolling up: t2 stays active while still above bottom input inset (bandBottom = 2420 + 720 = 3140 > 3100).
-  viewport.scrollTop = 2420;
+  // Scrolling back up: t2 drops below midpoint (ref = 3099 < 3100) switches back to t1 immediately.
+  viewport.scrollTop = 2699;
   nav.computeActiveByScroll();
-  assert.equal(nav.activeTurnId, 't2', 'stays on t2 while t2 is still visible above bottom composer');
+  assert.equal(nav.activeTurnId, 't1', 'switches back to t1 once t2 drops below screen midpoint');
 
-  // t2 disappears behind bottom composer (bandBottom = 2380 + 720 = 3100 <= 3100): switches back to t1.
-  viewport.scrollTop = 2380;
+  // Scrolling down to t3: switches at ref = 4800.
+  viewport.scrollTop = 4399;
   nav.computeActiveByScroll();
-  assert.equal(nav.activeTurnId, 't1', 'switches back to t1 once t2 leaves the viewport bottom');
+  assert.equal(nav.activeTurnId, 't2');
+  viewport.scrollTop = 4400;
+  nav.computeActiveByScroll();
+  assert.equal(nav.activeTurnId, 't3', 'switches to t3 once t3 reaches screen midpoint');
 
   // Sending a new turn at bottom still immediately highlights the newest turn.
   viewport.scrollHeight = 7600;
@@ -1081,4 +1089,96 @@ test('active marker switches when the current turn leaves the readable viewport 
   nav.computeActiveByScroll({ appendedLatest: true });
   assert.equal(nav.activeTurnId, 't4', 'newly sent turn becomes active immediately');
   nav.destroy();
+});
+
+test('CatalogTimelineAdapter mayChangeTurnCount skips pure assistant streaming and height-only mirror updates', () => {
+  const dom = createMiniDom();
+  const location = { href: 'https://chatgpt.com/c/stream-1', pathname: '/c/stream-1', origin: 'https://chatgpt.com' };
+  const messageListeners = [];
+  const win = {
+    scrollY: 0,
+    addEventListener(type, fn) { if (type === 'message') messageListeners.push(fn); },
+    removeEventListener(type, fn) {
+      if (type !== 'message') return;
+      const i = messageListeners.indexOf(fn);
+      if (i >= 0) messageListeners.splice(i, 1);
+    },
+  };
+  const scope = {
+    module: { exports: {} },
+    location,
+    window: win,
+    document: dom.document,
+    Node: dom.Node,
+    Element: dom.Element,
+    HTMLElement: dom.HTMLElement,
+    HTMLFormElement: class {},
+    MutationObserver: class { observe() {} disconnect() {} },
+    getComputedStyle: (el) => ({ display: el.style.display || 'block', flexDirection: 'column', overflowY: el.style.overflowY || 'visible' }),
+  };
+  vm.runInNewContext(adapterBundle.outputFiles[0].text, scope);
+  const { CatalogTimelineAdapter } = scope.module.exports;
+
+  const scroller = dom.document.createElement('div');
+  const assistant = dom.document.createElement('div');
+  assistant.setAttribute('data-message-author-role', 'assistant');
+  const chunk = dom.document.createElement('span');
+  assistant.appendChild(chunk);
+  scroller.appendChild(assistant);
+  dom.document.body.appendChild(scroller);
+
+  const ownership = {
+    observe() {},
+    resolveMountedTurnId: (id) => id,
+    resolveStoredTurnId: (id) => id,
+    getStoredTurnIdAliases: (id) => [id],
+    canEdit: () => true,
+  };
+  const adapter = new CatalogTimelineAdapter(
+    {
+      siteId: 'chatgpt',
+      position: 'right',
+      pluginId: 'lite.chatgpt',
+      coachmarkId: 'lite-timeline',
+      threadMirror: true,
+      turnSelector: '[data-user-message-bubble], [data-message-author-role="user"]',
+      assistantTurnSelector: '[data-message-author-role="assistant"]',
+      conversationIdPattern: '^/c/([^/?#]+)',
+    },
+    ownership,
+  );
+
+  const mirrorSignals = [];
+  adapter.turns.observe((records) => mirrorSignals.push(adapter.turns.mayChangeTurnCount(records)));
+
+  // 1. Assistant characterData mutation cannot change user turn count.
+  assert.equal(
+    adapter.turns.mayChangeTurnCount([{ type: 'characterData', target: chunk, addedNodes: [], removedNodes: [] }]),
+    false,
+  );
+
+  // 2. Assistant markdown childList mutation inside assistantTurnSelector cannot change user turn count.
+  const newSpan = dom.document.createElement('span');
+  assert.equal(
+    adapter.turns.mayChangeTurnCount([{ type: 'childList', target: assistant, addedNodes: [newSpan], removedNodes: [] }]),
+    false,
+  );
+
+  // 3. Adding a new user turn element reports mayChangeTurnCount = true.
+  const newTurn = dom.document.createElement('article');
+  const userBubble = dom.document.createElement('div');
+  userBubble.setAttribute('data-user-message-bubble', '');
+  newTurn.appendChild(userBubble);
+  assert.equal(
+    adapter.turns.mayChangeTurnCount([{ type: 'childList', target: scroller, addedNodes: [newTurn], removedNodes: [] }]),
+    true,
+  );
+
+  // 4. Height-only mirror update (turnsChanged: false) skips count(), while turnsChanged: true triggers it.
+  for (const fn of messageListeners) {
+    fn({ source: win, origin: location.origin, data: { __gvType: 'gv-thread-updated', conversationId: 'stream-1', ready: true, turnsChanged: false } });
+    fn({ source: win, origin: location.origin, data: { __gvType: 'gv-thread-updated', conversationId: 'stream-1', ready: true, turnsChanged: true } });
+  }
+  assert.deepEqual(mirrorSignals, [false, true]);
+  adapter.turns.stop();
 });

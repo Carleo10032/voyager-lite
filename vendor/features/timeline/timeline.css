@@ -1,12 +1,4 @@
-/* Modified for Voyager Lite on 2026-10-13. See UPSTREAM.md for provenance and changes. */
-/* The rail's ground on sites that stamp a scheme: `--timeline-rail-film`
-   (public/contentStyle.css), shared with the style-guide replica. */
-html[data-gv-scheme] .gemini-timeline-bar:not(.timeline-no-container)::before {
-  background-color: var(--timeline-rail-film);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-}
-
+/* Modified for Voyager Lite on 2026-11-30. See UPSTREAM.md for provenance and changes. */
 .gemini-timeline-bar {
   position: fixed;
   top: 60px;
@@ -21,51 +13,12 @@ html[data-gv-scheme] .gemini-timeline-bar:not(.timeline-no-container)::before {
   border-radius: 12px;
   overflow: visible;
   contain: layout;
-  /* Hover hit-zone = this full reserved 24px column, NOT just the thin visible
-   * bar. When the bar is narrowed the visible `::before` can be ~4px, so making
-   * only it interactive forced users to land exactly on the thin line to wake
-   * the slider / reveal the preview toggle. Keeping the element interactive lets
-   * a hover anywhere in the reserved width (where the bar "used to be") trigger. */
   pointer-events: auto;
 }
 
-/* No turns yet (Gemini's new-chat home): no rail or slider; timelinePreview.css hides the
-   toggle. Independent of `.timeline-no-container`, which only hides the rail film. */
-.gemini-timeline-bar.gv-timeline-empty,
-.timeline-left-slider.gv-timeline-empty {
+/* No turns yet (Gemini's new-chat home): hide the rail until a marker exists. */
+.gemini-timeline-bar.gv-timeline-empty {
   display: none !important;
-}
-
-/* Visual background layer — width adjustable via edge drag, dots unaffected */
-.gemini-timeline-bar::before {
-  content: '';
-  position: absolute;
-  top: var(--lite-rail-top, var(--timeline-track-padding));
-  height: var(--lite-rail-height, calc(100% - 2 * var(--timeline-track-padding)));
-  left: 50%;
-  transform: translateX(-50%);
-  width: var(--timeline-bar-width, 4px);
-  border-radius: calc(var(--timeline-bar-width, 4px) / 2);
-  background-color: var(--timeline-bar-bg);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  box-shadow: none;
-  transition:
-    background-color 0.3s ease,
-    width 0.2s ease,
-    border-radius 0.2s ease;
-  pointer-events: auto;
-}
-
-/* Disable transitions during active resize for immediate feedback */
-.gemini-timeline-bar.timeline-resizing::before {
-  transition: none !important;
-}
-
-/* Prevent text selection during resize drag */
-.gemini-timeline-bar.timeline-resizing {
-  user-select: none;
-  -webkit-user-select: none;
 }
 
 .timeline-track {
@@ -77,6 +30,12 @@ html[data-gv-scheme] .gemini-timeline-bar:not(.timeline-no-container)::before {
   background: transparent;
   padding-left: 2px;
   padding-right: 2px;
+  scrollbar-width: none;
+}
+
+.timeline-track::-webkit-scrollbar {
+  width: 0;
+  height: 0;
 }
 
 .timeline-track-content {
@@ -112,6 +71,7 @@ html[data-gv-scheme] .gemini-timeline-bar:not(.timeline-no-container)::before {
   transform: translate(-50%, -50%);
   border-radius: 50%;
   background-color: var(--timeline-dot-color);
+  pointer-events: none;
   transition:
     transform 0.15s ease,
     box-shadow 0.15s ease;
@@ -135,60 +95,6 @@ html[data-gv-scheme] .gemini-timeline-bar:not(.timeline-no-container)::before {
   background-color: var(--timeline-star-color);
 }
 
-/* ===== Timeline Marker Levels (shape-based: circle, triangle, square) ===== */
-.timeline-dot[data-level='1']::after {
-  width: var(--timeline-dot-size);
-  height: var(--timeline-dot-size);
-  border-radius: 50%;
-  clip-path: none;
-}
-
-.timeline-dot[data-level='2']::after {
-  width: var(--timeline-dot-size);
-  height: var(--timeline-dot-size);
-  border-radius: 0;
-  clip-path: none;
-}
-
-.timeline-dot[data-level='3']::after {
-  width: var(--timeline-dot-size);
-  height: var(--timeline-dot-size);
-  border-radius: 0;
-  clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
-}
-
-.timeline-dot[data-level='3']:hover::before {
-  transform: translate(-50%, -50%) scale(1.15);
-}
-
-/* triangle fix due to conflict in the triangle clip-path and box-shadow */
-.timeline-dot[data-level='3'].active::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: calc(var(--timeline-dot-size) + 6px);
-  height: calc(var(--timeline-dot-size) + 6px);
-  transform: translate(-50%, -50%);
-  background: var(--timeline-dot-active-color);
-  /* use 90% to make the base of the triangular shadow less thick. */
-  clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
-}
-
-/* triangle clip-path also clips box-shadow, so use drop-shadow for focus-visible glow */
-.timeline-dot[data-level='3']:focus-visible::after {
-  filter: drop-shadow(0 0 6px var(--timeline-dot-active-color));
-}
-
-/* Ruler and compact paint ticks only, never the rail film: their ticks extend
- * sideways from the centre, so a rail reads as a scrollbar beside them. "Hide
- * outer container" is a dots-only setting and the popup disables it here; do
- * not drop this rule to give that toggle an effect in these styles. */
-.gemini-timeline-bar.gv-timeline-style-ruler::before,
-.gemini-timeline-bar.timeline-style-compact::before {
-  display: none;
-}
-
 /* Ruler: compact tick geometry, with wider spacing and a pointer-driven crest. */
 .gemini-timeline-bar.gv-timeline-style-ruler .timeline-track {
   overflow: visible;
@@ -199,7 +105,7 @@ html[data-gv-scheme] .gemini-timeline-bar:not(.timeline-no-container)::before {
 .gemini-timeline-bar.gv-timeline-style-ruler .timeline-dot {
   top: calc(50% + var(--timeline-compact-offset, 0px));
   width: 96px;
-  height: var(--lite-ruler-gap, 14px);
+  height: calc(var(--lite-ruler-gap, 14px) + 1px);
   --gv-timeline-ruler-width: 7.5px;
 }
 .gemini-timeline-bar.gv-timeline-style-ruler .timeline-dot::after {
@@ -215,7 +121,10 @@ html[data-gv-scheme] .gemini-timeline-bar:not(.timeline-no-container)::before {
   opacity: 0.72;
   transform: translateY(-50%);
   transform-origin: right center;
-  transition: width 82ms cubic-bezier(.2,.8,.2,1), opacity 100ms ease;
+  transition:
+    width 82ms cubic-bezier(.2,.8,.2,1),
+    background-color 140ms ease,
+    opacity 140ms ease;
 }
 .gemini-timeline-bar.gv-timeline-style-ruler.gv-timeline-ruler-inward-right .timeline-dot {
   /* Keep the 96px hit box centered on 50% while clipping its left overhang at the rail's outer edge so it never overlaps a left sidebar. */
@@ -230,24 +139,22 @@ html[data-gv-scheme] .gemini-timeline-bar:not(.timeline-no-container)::before {
   background-color: var(--timeline-star-color);
   opacity: 0.9;
 }
+.gemini-timeline-bar.gv-timeline-style-ruler .timeline-dot.active::after,
 .gemini-timeline-bar.gv-timeline-style-ruler .timeline-dot:hover::after,
 .gemini-timeline-bar.gv-timeline-style-ruler .timeline-dot:focus-visible::after {
+  background-color: var(--timeline-dot-active-color);
   opacity: 1;
 }
 .gemini-timeline-bar.gv-timeline-style-ruler .timeline-dot.gv-timeline-dot-enter::after {
   animation: gv-timeline-tick-enter 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.gemini-timeline-bar.gv-timeline-style-ruler .timeline-dot::before,
-.gemini-timeline-bar.gv-timeline-style-ruler .timeline-runner-ring {
+.gemini-timeline-bar.gv-timeline-style-ruler .timeline-dot::before {
   display: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .gemini-timeline-bar.gv-timeline-style-ruler .timeline-dot::after { transition: none; }
 }
 
 /* Compact timeline style: the full-height bar stays one hover target and
  * markers are rendered as quiet index ticks. Navigation happens from the
- * preview panel. Like ruler, it paints no rail (see above). */
+ * preview panel. */
 .gemini-timeline-bar.timeline-style-compact {
   cursor: pointer;
 }
@@ -284,10 +191,11 @@ html[data-gv-scheme] .gemini-timeline-bar:not(.timeline-no-container)::before {
   filter: none;
   opacity: 0.72;
   transform: translateY(-50%);
+  transition:
+    background-color 140ms ease,
+    opacity 140ms ease;
 }
 
-/* Share the ruler's inward edge anchor. On a left-side rail this moves the
- * compact signal right; dragging the rail across the viewport mirrors it. */
 .gemini-timeline-bar.timeline-style-compact.gv-timeline-ruler-inward-right .timeline-dot::after {
   right: auto;
   left: 50%;
@@ -298,145 +206,13 @@ html[data-gv-scheme] .gemini-timeline-bar:not(.timeline-no-container)::before {
   opacity: 0.9;
 }
 
+.gemini-timeline-bar.timeline-style-compact .timeline-dot.active::after {
+  background-color: var(--timeline-dot-active-color);
+  opacity: 1;
+}
+
 .gemini-timeline-bar.timeline-style-compact .timeline-dot.gv-timeline-dot-enter::after {
   animation: gv-timeline-tick-enter 160ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.gemini-timeline-bar.timeline-style-compact .timeline-runner-ring,
-.timeline-left-slider.timeline-style-compact {
-  display: none;
-}
-
-/* ===== Timeline Context Menu ===== */
-.timeline-context-menu {
-  position: fixed;
-  background-color: var(--timeline-tooltip-bg);
-  border: 1px solid var(--timeline-tooltip-border);
-  border-radius: 8px;
-  box-shadow: var(--timeline-tooltip-shadow);
-  padding: 4px 0;
-  z-index: 39;
-  min-width: 160px;
-  animation: timeline-menu-in 0.12s ease-out;
-}
-
-@keyframes timeline-menu-in {
-  from {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-.timeline-context-menu-title {
-  padding: 8px 12px 4px 12px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--timeline-tooltip-text);
-  opacity: 0.6;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  border-bottom: 1px solid var(--timeline-tooltip-border);
-  margin-bottom: 4px;
-}
-
-.timeline-context-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 8px 12px;
-  border: none;
-  background: transparent;
-  color: var(--timeline-tooltip-text);
-  font-size: 13px;
-  cursor: pointer;
-  text-align: left;
-  transition: background-color 0.1s ease;
-}
-
-.timeline-context-menu-item:hover {
-  background-color: var(--timeline-dot-active-color);
-}
-
-.timeline-context-menu-item.active {
-  background-color: var(--timeline-dot-active-color);
-  font-weight: 500;
-}
-
-.timeline-context-menu-item .level-indicator {
-  width: 16px;
-  height: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.timeline-context-menu-item .level-dot {
-  width: 10px;
-  height: 10px;
-  background-color: var(--timeline-dot-color);
-}
-
-/* Level 1: Circle */
-.timeline-context-menu-item[data-level='1'] .level-dot {
-  border-radius: 50%;
-  clip-path: none;
-}
-
-/* Level 2: Square */
-.timeline-context-menu-item[data-level='2'] .level-dot {
-  border-radius: 0;
-  clip-path: none;
-}
-
-/* Level 3: Triangle */
-.timeline-context-menu-item[data-level='3'] .level-dot {
-  border-radius: 0;
-  clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
-}
-
-.timeline-context-menu-item .check-icon {
-  margin-left: auto;
-  color: var(--timeline-dot-active-color);
-  font-size: 14px;
-}
-
-/* Context menu separator */
-.timeline-context-menu-separator {
-  height: 1px;
-  background-color: var(--timeline-tooltip-border);
-  margin: 4px 0;
-}
-
-/* Collapse menu item */
-.timeline-context-menu-item.collapse-item {
-  margin-top: 2px;
-}
-
-.timeline-context-menu-item .collapse-icon {
-  font-size: 12px;
-  color: var(--timeline-dot-color);
-  transition: transform 0.2s ease;
-}
-
-/* Collapsed dot style - visual indicator */
-.timeline-dot.collapsed::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: calc(var(--timeline-dot-size) + 10px);
-  height: calc(var(--timeline-dot-size) + 10px);
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  border: 2px dashed var(--timeline-dot-active-color);
-  opacity: 0.5;
-  pointer-events: none;
 }
 
 .timeline-dot.holding::before {
@@ -474,10 +250,6 @@ html[data-gv-scheme] .gemini-timeline-bar:not(.timeline-no-container)::before {
   border-radius: var(--timeline-tooltip-radius);
   border: var(--timeline-tooltip-border-w) solid var(--timeline-tooltip-border);
   font-size: 13px;
-  /* Pinned, like the prompt preview: Gemini, Claude and ChatGPT each set a
-     different body font, and 'Google Sans' is one host's. Without this the
-     tooltip renders in the page's font while every other Voyager surface does
-     not. */
   font-family:
     ui-sans-serif,
     system-ui,
@@ -519,14 +291,6 @@ html[data-gv-scheme] .gemini-timeline-bar:not(.timeline-no-container)::before {
   white-space: normal;
 }
 
-.gv-timeline-ruler-time {
-  margin-bottom: 3px;
-  color: var(--timeline-tooltip-text);
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-  line-height: 16px;
-  opacity: 0.55;
-}
 
 .gv-timeline-ruler-prompt {
   overflow: hidden;
@@ -611,86 +375,7 @@ html[data-gv-scheme] .gemini-timeline-bar:not(.timeline-no-container)::before {
   border-top: none;
 }
 
-.timeline-track::-webkit-scrollbar {
-  width: 0;
-  height: 0;
-}
-
-.timeline-track {
-  scrollbar-width: none;
-}
-
-.timeline-left-slider {
-  position: fixed;
-  top: 0;
-  width: 12px;
-  height: 160px;
-  opacity: 0;
-  transition: opacity 180ms ease;
-  z-index: 38;
-  pointer-events: none;
-}
-
-.timeline-left-slider.visible {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.timeline-left-slider::before {
-  content: '';
-  position: absolute;
-  left: 5px;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  background: rgba(0, 0, 0, 0.08);
-  border-radius: 9999px;
-}
-
-html[data-gv-scheme='dark'] .timeline-left-slider::before {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.timeline-left-handle {
-  position: absolute;
-  left: 2px;
-  width: 8px;
-  height: 22px;
-  background: color-mix(in srgb, var(--gv-pm-brand) 28%, transparent);
-  border-radius: 9999px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
-  pointer-events: auto;
-  cursor: grab;
-  transition: background-color 120ms ease;
-}
-
-.timeline-left-handle:hover {
-  background: color-mix(in srgb, var(--gv-pm-brand) 45%, transparent);
-}
-
-.timeline-left-handle:active {
-  cursor: grabbing;
-}
-
-.timeline-runner-ring {
-  will-change: top, opacity;
-}
-
-.gemini-timeline-bar.timeline-no-container {
-  contain: none;
-}
-
-.gemini-timeline-bar.timeline-no-container::before {
-  opacity: 0 !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  box-shadow: none !important;
-}
-
 /* Lite: Antigravity-style dots sharing ruler's centered layout & hover logic. */
-.gemini-timeline-bar::before {
-  display: none !important;
-}
 .gemini-timeline-bar.gv-timeline-style-dots .timeline-track {
   overflow: visible;
 }
@@ -700,19 +385,16 @@ html[data-gv-scheme='dark'] .timeline-left-slider::before {
 .gemini-timeline-bar.gv-timeline-style-dots .timeline-dot {
   top: calc(50% + var(--timeline-compact-offset, 0px));
   width: 28px;
-  height: var(--lite-ruler-gap, 18px);
+  height: calc(var(--lite-ruler-gap, 18px) + 1px);
 }
-.gemini-timeline-bar.gv-timeline-style-dots .timeline-dot::before,
-.gemini-timeline-bar.gv-timeline-style-dots .timeline-runner-ring {
+.gemini-timeline-bar.gv-timeline-style-dots .timeline-dot::before {
   display: none;
 }
 .gemini-timeline-bar.gv-timeline-style-dots {
   --lite-dot-idle-color: rgba(0, 0, 0, 0.16);
-  --lite-dot-hover-color: rgba(0, 0, 0, 0.38);
 }
 html[data-gv-scheme='dark'] .gemini-timeline-bar.gv-timeline-style-dots {
   --lite-dot-idle-color: rgba(255, 255, 255, 0.22);
-  --lite-dot-hover-color: rgba(255, 255, 255, 0.46);
 }
 .gemini-timeline-bar.gv-timeline-style-dots .timeline-dot::after {
   width: clamp(4px, calc(var(--lite-ruler-gap, 18px) - 4px), 10px);
@@ -722,85 +404,30 @@ html[data-gv-scheme='dark'] .gemini-timeline-bar.gv-timeline-style-dots {
   box-shadow: none;
   background-color: var(--lite-dot-idle-color);
   opacity: 1;
-  transform: translate(-50%, -50%);
-  transition: background-color 100ms ease;
+  transform: translate(-50%, -50%) scale(1);
+  transition:
+    background-color 140ms ease,
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .gemini-timeline-bar.gv-timeline-style-dots .timeline-dot.starred::after {
   background-color: var(--timeline-star-color);
   box-shadow: none;
   opacity: 1;
 }
-.gemini-timeline-bar.gv-timeline-style-dots .timeline-dot:hover::after,
-.gemini-timeline-bar.gv-timeline-style-dots .timeline-dot:focus-visible::after {
-  background-color: var(--lite-dot-hover-color);
+.gemini-timeline-bar.gv-timeline-style-dots .timeline-dot.active::after {
+  background-color: var(--timeline-dot-active-color);
   box-shadow: none;
   opacity: 1;
-  transform: translate(-50%, -50%);
+}
+.gemini-timeline-bar.gv-timeline-style-dots .timeline-dot:hover::after,
+.gemini-timeline-bar.gv-timeline-style-dots .timeline-dot:focus-visible::after {
+  background-color: var(--timeline-dot-active-color);
+  box-shadow: none;
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1.25);
 }
 .gemini-timeline-bar.gv-timeline-style-dots .timeline-dot.gv-timeline-dot-enter::after {
   animation: gv-timeline-dot-enter 160ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* Gliding active indicator shared across Dots, Ruler, and Compact styles */
-.gv-timeline-active-indicator {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  background-color: var(--timeline-dot-active-color);
-  pointer-events: none;
-  z-index: 2;
-  opacity: 0;
-  will-change: transform, opacity;
-  transition:
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 120ms ease;
-}
-.gv-timeline-active-indicator.gv-active-visible {
-  opacity: 1;
-}
-.gv-timeline-active-indicator.gv-no-transition {
-  transition: none !important;
-}
-.gemini-timeline-bar.gv-timeline-style-dots .gv-timeline-active-indicator {
-  width: clamp(4px, calc(var(--lite-ruler-gap, 18px) - 4px), 10px);
-  height: clamp(4px, calc(var(--lite-ruler-gap, 18px) - 4px), 10px);
-  border-radius: 50%;
-  transform: translate3d(-50%, calc(var(--gv-active-offset, 0px) - 50%), 0);
-}
-.gemini-timeline-bar.gv-timeline-style-ruler .gv-timeline-active-indicator {
-  right: 50%;
-  left: auto;
-  width: 32px;
-  height: var(--lite-tick-height, 3px);
-  border-radius: 1px;
-  transform: translate3d(0, calc(var(--gv-active-offset, 0px) - 50%), 0)
-    scaleX(var(--gv-active-ruler-scale, 0.234375));
-  transform-origin: right center;
-  transition:
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 120ms ease;
-}
-.gemini-timeline-bar.gv-timeline-style-ruler .gv-timeline-active-indicator.gv-ruler-wave-sync {
-  transition:
-    transform 82ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    opacity 120ms ease;
-}
-.gemini-timeline-bar.gv-timeline-style-ruler.gv-timeline-ruler-inward-right .gv-timeline-active-indicator {
-  right: auto;
-  left: 50%;
-  transform-origin: left center;
-}
-.gemini-timeline-bar.timeline-style-compact .gv-timeline-active-indicator {
-  right: 50%;
-  left: auto;
-  width: 7.5px;
-  height: var(--lite-tick-height, 3px);
-  border-radius: 1px;
-  transform: translate3d(0, calc(var(--gv-active-offset, 0px) - 50%), 0);
-}
-.gemini-timeline-bar.timeline-style-compact.gv-timeline-ruler-inward-right .gv-timeline-active-indicator {
-  right: auto;
-  left: 50%;
 }
 
 @keyframes gv-timeline-dot-enter {
@@ -825,16 +452,13 @@ html[data-gv-scheme='dark'] .gemini-timeline-bar.gv-timeline-style-dots {
 }
 
 .gemini-timeline-bar.gv-timeline-switching .timeline-dot,
-.gemini-timeline-bar.gv-timeline-switching .timeline-dot::after,
-.gemini-timeline-bar.gv-timeline-switching .gv-timeline-active-indicator {
+.gemini-timeline-bar.gv-timeline-switching .timeline-dot::after {
   transition: none !important;
   animation: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
   .timeline-dot,
-  .gv-timeline-active-indicator,
-  .gemini-timeline-bar .timeline-dot::after,
-  .gemini-timeline-bar.gv-timeline-style-ruler .gv-timeline-active-indicator {
+  .gemini-timeline-bar .timeline-dot::after {
     transition: none !important;
     animation: none !important;
   }

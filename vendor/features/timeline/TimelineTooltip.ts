@@ -8,8 +8,6 @@ export interface TimelineTooltipContent {
   summary: string;
   assistantSummary: string;
   starred: boolean;
-  /** Formatted send time, when the site records one. */
-  timestamp?: string | null;
 }
 
 interface TimelineTooltipOptions {
@@ -79,7 +77,9 @@ export class TimelineTooltip {
 
   refreshCurrent(): void {
     if (!this.element?.classList.contains('visible')) return;
-    const dot = this.bar.querySelector<DotElement>('.timeline-dot:hover, .timeline-dot:focus');
+    const dot =
+      this.bar.querySelector<DotElement>('.timeline-dot:hover') ??
+      this.bar.querySelector<DotElement>('.timeline-dot:focus');
     if (dot) this.refresh(dot);
   }
 
@@ -223,24 +223,23 @@ export class TimelineTooltip {
     const style = this.options.getContext().style;
     tip.classList.toggle('gv-timeline-ruler-tooltip', style === 'ruler' || style === 'dots');
     const dotId = dot.dataset.targetTurnId || '';
-    if (tip.classList.contains('visible') && this.tooltipDotId === dotId) {
+    const alreadyVisible = tip.classList.contains('visible');
+    if (alreadyVisible && this.tooltipDotId === dotId) {
       this.refresh(dot);
       return;
     }
     this.tooltipDotId = dotId;
-    tip.classList.remove('visible');
     const p = this.computePlacementInfo(dot);
     const height = this.renderTooltipContent(dot, p.width);
     this.placeTooltipAt(dot, p.placement, p.width, height);
     tip.setAttribute('aria-hidden', 'false');
-    if (this.showRafId !== null) {
-      cancelAnimationFrame(this.showRafId);
-      this.showRafId = null;
+    if (alreadyVisible) return;
+    if (this.showRafId === null) {
+      this.showRafId = requestAnimationFrame(() => {
+        this.showRafId = null;
+        tip.classList.add('visible');
+      });
     }
-    this.showRafId = requestAnimationFrame(() => {
-      this.showRafId = null;
-      tip.classList.add('visible');
-    });
   }
 
   schedule(dot: DotElement): void {
@@ -368,16 +367,7 @@ export class TimelineTooltip {
     prompt.setAttribute('dir', 'auto');
     prompt.textContent = id && content.starred ? `★ ${userText}` : userText;
 
-    const children: HTMLElement[] = [];
-    const timestamp = content.timestamp?.trim() ?? '';
-    // The node style prefixes the time to its text; the ruler card must carry it too, or it is lost here.
-    if (timestamp) {
-      const time = document.createElement('div');
-      time.className = 'gv-timeline-ruler-time';
-      time.textContent = timestamp;
-      children.push(time);
-    }
-    children.push(prompt);
+    const children: HTMLElement[] = [prompt];
     const assistantText = content.assistantSummary.trim();
     if (assistantText) {
       const response = document.createElement('div');
@@ -390,7 +380,7 @@ export class TimelineTooltip {
     tip.replaceChildren(...children);
     tip.setAttribute(
       'aria-label',
-      [timestamp, prompt.textContent, assistantText].filter(Boolean).join('\n'),
+      [prompt.textContent, assistantText].filter(Boolean).join('\n'),
     );
     tip.style.width = `${Math.floor(width)}px`;
     return tip.offsetHeight || (assistantText ? 70 : 42);

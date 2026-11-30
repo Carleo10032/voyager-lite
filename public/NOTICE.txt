@@ -16,7 +16,6 @@ platform colors, navigation and focus fixes. See UPSTREAM.md
 in the source distribution. Original Voyager icons are retained.
 
 Third-party runtime/style notices are included in licenses/:
-DOMPurify (Apache-2.0 OR MPL-2.0), webextension-polyfill (MPL-2.0),
 React, React DOM, class-variance-authority, clsx, tailwind-merge, Tailwind CSS,
 and lucide-react. Each retains its respective license and copyright notices.
 

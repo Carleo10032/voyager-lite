@@ -23,7 +23,7 @@ test('real Chromium extension: four adapters, navigation, live settings, stars, 
   await context.route('https://**/*',route=>route.fulfill({contentType:'text/html',body:html('')}));
   for(const [name,url,turn] of fixtures){
    const page=await context.newPage();
-   await page.route(url,route=>route.fulfill({contentType:'text/html',body:html(['第一条问题','第二条问题','第三条问题'].map(turn).join(''))}));
+   await page.route(url,route=>route.fulfill({contentType:'text/html',body:html(['第一条问题','长问题'.repeat(40)+'第二条','第三条问题'].map(turn).join(''))}));
    await page.goto(url);
    await page.waitForSelector('.timeline-dot');
    assert.equal(await page.locator('.timeline-dot').count(),3,`${name}: exactly one marker per user turn`);
@@ -34,12 +34,15 @@ test('real Chromium extension: four adapters, navigation, live settings, stars, 
    await search.fill('第二条');
    await page.waitForTimeout(200);
    assert.equal(await page.locator('.timeline-preview-item').count(),1,`${name}: search filters turns`);
+   assert.equal(await page.locator('.timeline-preview-item mark').first().textContent(),'第二条',`${name}: deep match appears in the preview`);
    await search.fill('');
    await page.locator('.timeline-preview-toggle').click();
    // Long press is the upstream star gesture.
    const dot=page.locator('.timeline-dot').first();
-   await dot.hover();await page.mouse.down();await page.waitForTimeout(650);await page.mouse.up();
+   const beforePress=await page.evaluate(()=>scrollY);
+   await dot.hover();await page.mouse.down();await page.waitForTimeout(1100);await page.mouse.up();
    await page.waitForTimeout(200);
+   assert.equal(await page.evaluate(()=>scrollY),beforePress,`${name}: releasing a long press keeps the reading position`);
    const saved=await worker.evaluate(()=>chrome.storage.local.get('gvSavedLibraryStars'));
    assert.ok(Object.values(saved.gvSavedLibraryStars?.messages ?? {}).some(list=>list.some(item=>item.conversationUrl===url)),`${name}: star saved`);
    await page.reload();await page.waitForSelector('.timeline-dot.starred');

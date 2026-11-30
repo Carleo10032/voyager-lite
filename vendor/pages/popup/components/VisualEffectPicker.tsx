@@ -6,11 +6,11 @@ import type { TranslationKey } from '@/utils/translations';
 import { Card, CardContent } from '../../../components/ui/card';
 import { Label } from '../../../components/ui/label';
 
-export type VisualEffect = 'off' | 'snow' | 'sakura' | 'rain';
+import type { VisualEffectValue } from '../../content/visualEffects/resolveEffect';
 
 export interface VisualEffectPickerProps {
-  value: VisualEffect;
-  onChange: (value: VisualEffect) => void;
+  value: VisualEffectValue;
+  onChange: (value: VisualEffectValue) => void;
   t: (key: TranslationKey) => string;
 }
 
@@ -24,7 +24,7 @@ const STROKE = {
   strokeLinecap: 'round',
 } as const;
 
-const OPTIONS: readonly { value: VisualEffect; label: TranslationKey; icon: React.ReactNode }[] = [
+const OPTIONS: readonly { value: VisualEffectValue; label: TranslationKey; icon: React.ReactNode }[] = [
   {
     value: 'off',
     label: 'visualEffectOff',

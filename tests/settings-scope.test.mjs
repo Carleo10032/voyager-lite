@@ -106,3 +106,33 @@ test('resolveVisualEffect reads gvVisualEffect consistently for popup and page s
   assert.equal(resolveVisualEffect({ gvVisualEffect: 'rain' }), 'rain');
   assert.equal(resolveVisualEffect({ gvVisualEffect: 'snow' }), 'snow');
 });
+
+test('readSettings preserves legacy liteTimeline/liteStyle/liteSide fallbacks without unused fields', () => {
+  const resolved = readSettings({ liteTimeline: false, liteStyle: 'ruler', liteSide: 'left' }, 'gemini');
+  assert.deepEqual({ ...resolved }, {
+    enabled: false,
+    timelineStyle: 'ruler',
+    timelineSide: 'left',
+  });
+});
+
+test('star account routes preserve account slots without a folder transfer dependency', async () => {
+  const acctBundle = await build({
+    entryPoints: ['vendor/core/utils/conversationIdentity.ts'],
+    bundle: true,
+    write: false,
+    format: 'cjs',
+    platform: 'node',
+    alias: { '@': path.resolve('vendor') },
+  });
+  const code = acctBundle.outputFiles[0].text;
+  assert.equal(code.includes('readChatGptFolderExport'), false, 'folder export reader is no longer bundled');
+
+  const acctCtx = vm.createContext({ module: { exports: {} }, URL });
+  acctCtx.exports = acctCtx.module.exports;
+  vm.runInContext(code, acctCtx);
+  const { extractRouteUserIdFromUrl } = acctCtx.module.exports;
+  assert.equal(extractRouteUserIdFromUrl('https://gemini.google.com/u/2/app/abc'), '2');
+  assert.equal(extractRouteUserIdFromUrl('https://gemini.google.com/app/abc'), null);
+  assert.equal(extractRouteUserIdFromUrl('invalid'), null);
+});

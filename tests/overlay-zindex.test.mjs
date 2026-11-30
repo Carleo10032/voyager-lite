@@ -20,10 +20,8 @@ test('timeline and visual effect layers stay above host chrome and below host mo
   const previewPanel = readRuleZIndex(previewCss, '.timeline-preview-panel');
   const hoverBridge = readRuleZIndex(previewCss, '.gv-timeline-preview-hover-bridge');
   const bar = readRuleZIndex(timelineCss, '.gemini-timeline-bar');
-  const slider = readRuleZIndex(timelineCss, '.timeline-left-slider');
   const toggle = readRuleZIndex(previewCss, '.timeline-preview-toggle');
   const tooltip = readRuleZIndex(timelineCss, '.timeline-tooltip');
-  const contextMenu = readRuleZIndex(timelineCss, '.timeline-context-menu');
 
   // Must stay above ChatGPT fixed header (30), Grok header wrapper (25), Claude sidebar (20), Gemini topbar (4),
   // and strictly below Claude modals (40), ChatGPT sidebar/modals (40/50+), Gemini CDK overlays (1000), Grok portals (9999).
@@ -32,10 +30,8 @@ test('timeline and visual effect layers stay above host chrome and below host mo
     previewPanel,
     hoverBridge,
     bar,
-    slider,
     toggle,
     tooltip,
-    contextMenu,
   })) {
     assert.ok(value > 30 && value < 40, `${name} z-index (${value}) must be within (30, 40)`);
   }
@@ -44,9 +40,7 @@ test('timeline and visual effect layers stay above host chrome and below host mo
   assert.equal(previewPanel, hoverBridge, 'preview panel and hover bridge share z-index');
   assert.ok(previewPanel < bar, 'preview panel stays below rail');
   assert.equal(bar, toggle, 'rail and preview toggle share z-index');
-  assert.equal(bar, slider, 'rail and slider share z-index');
   assert.ok(bar < tooltip, 'tooltip stays above rail');
-  assert.equal(tooltip, contextMenu, 'tooltip and context menu share z-index');
 
   const effectFiles = [
     'vendor/pages/content/visualEffects/rain.ts',
@@ -256,8 +250,7 @@ test('Grok mounts and dynamically reparents all timeline surfaces inside #grok-a
   const { TimelineTooltip } = tooltipScope.module.exports;
 
   const fakeState = { markers: [], isMarkerStarred: () => false };
-  const fakeGeo = { markerLevelEnabled: false, getVisibleMarkers: () => [], getHiddenMarkerIndices: () => new Set(), getMarkerLevel: () => 1, isMarkerCollapsed: () => false };
-  const view = new TimelineView(fakeState, fakeGeo, {
+  const view = new TimelineView(fakeState, {
     getMountAnchor: () => adapter.mount.anchor(),
     getViewport: () => body,
     getActiveId: () => null,
@@ -274,10 +267,9 @@ test('Grok mounts and dynamically reparents all timeline surfaces inside #grok-a
   });
 
   assert.equal(view.ui.timelineBar.parentElement, body);
-  assert.equal(view.ui.slider.parentElement, body);
 
   // Once Grok mounts #grok-app-root (inside its isolated wrapper before sibling Base-UI portals),
-  // syncMountAnchor reparents rail, slider, preview panel/toggle/bridge, veil, and tooltip into it.
+  // syncMountAnchor reparents rail, preview panel/toggle/bridge, veil, and tooltip into it.
   grokAppRoot = new MiniEl('div');
   grokAppRoot.id = 'grok-app-root';
   body.appendChild(grokAppRoot);
@@ -288,7 +280,6 @@ test('Grok mounts and dynamically reparents all timeline surfaces inside #grok-a
   tooltip.syncMountAnchor();
 
   assert.equal(view.ui.timelineBar.parentElement, grokAppRoot);
-  assert.equal(view.ui.slider.parentElement, grokAppRoot);
   assert.ok(grokAppRoot.children.some((c) => c.className.includes('timeline-preview-panel')));
   assert.ok(grokAppRoot.children.some((c) => c.className.includes('timeline-preview-toggle')));
   assert.ok(grokAppRoot.children.some((c) => c.className.includes('gv-timeline-preview-hover-bridge')));

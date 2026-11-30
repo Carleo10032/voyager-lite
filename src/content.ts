@@ -59,7 +59,7 @@ async function main() {
     const settings=readSettings(stored,site.siteId);
     syncThreadMirrorControl(settings.enabled);
     if (!settings.enabled) { controller?.abort(); timeline=undefined; return; }
-    const pluginSettings={timelineStyle:settings.timelineStyle,timelineSide:settings.timelineSide,draggable:false,markerLevel:false};
+    const pluginSettings={timelineStyle:settings.timelineStyle,timelineSide:settings.timelineSide};
     if (!timeline) {
       controller = new AbortController();
       timeline = runRouteTimeline({signal:controller.signal, followHash:true, routeKey, isAlive:()=>{
@@ -67,7 +67,7 @@ async function main() {
       }, createEngine:()=>{
         const current=readSettings(stored,site.siteId);
         const engine = new TimelineEngine(new CatalogTimelineAdapter(config,ownership),controller!.signal);
-        engine.updateSettings({timelineStyle:current.timelineStyle,timelineSide:current.timelineSide,draggable:false,markerLevel:false});
+        engine.updateSettings({timelineStyle:current.timelineStyle,timelineSide:current.timelineSide});
         return engine;
       }});
     } else timeline.engine?.updateSettings(pluginSettings);

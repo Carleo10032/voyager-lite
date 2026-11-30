@@ -1,4 +1,4 @@
-import { StorageKeys } from '@/core/types/common';
+/* Modified for Voyager Lite on 2026-11-30. See UPSTREAM.md for provenance and changes. */
 import { hashValue } from '@/core/utils/canonicalHash';
 
 import type { TimelineStoragePolicy } from '../../TimelineStoragePolicy';
@@ -33,20 +33,6 @@ export function createCatalogTimelineStoragePolicy(
     stars: {
       matchLegacyConversations: false,
       resolveAccount: () => resolveCatalogAccountKey(config),
-    },
-    hierarchy: {
-      // One blob per site keeps an account-scoped read from falling back into other sites' outlines.
-      extensionKey: `${StorageKeys.CATALOG_TIMELINE_HIERARCHY_PREFIX}${config.siteId}`,
-      legacyLevelsKey: null,
-      legacyCollapsedKey: null,
-      adoptUnscopedHierarchy: false,
-      accountAttributes: config.accountIdAttributes ?? [],
-      // A site with account attributes never stores an outline it cannot attribute to an account.
-      resolveAccountScope: async () => {
-        if (!config.accountIdAttributes?.length) return null;
-        const accountKey = await resolveCatalogAccountKey(config);
-        return accountKey ? { accountKey, routeUserId: null } : 'unknown';
-      },
     },
     resolveMountedTurnId: extractTurnHash,
     resolveStoredTurnId: extractTurnHash,

@@ -1,10 +1,10 @@
+/* Modified for Voyager Lite on 2026-11-30. See UPSTREAM.md for provenance and changes. */
 import { StorageKeys } from '@/core/types/common';
 import { applyRTLClass } from '@/core/utils/rtl';
 import { getTranslationSync, initI18n, onCachedLanguageChange } from '@/utils/i18n';
 
-import type { TimelineAdapter, TimelineTimestampOwner } from './TimelineAdapter';
+import type { TimelineAdapter } from './TimelineAdapter';
 import { displayTurnSummary } from './adapters/catalog/turnHash';
-import { TimelineHierarchyGeometry } from './TimelineHierarchyGeometry';
 import { TimelineMarkerInteractions } from './TimelineMarkerInteractions';
 import { TimelineNavigation } from './TimelineNavigation';
 import { TimelineState } from './TimelineState';
@@ -16,7 +16,7 @@ import {
   readTimelineSettings,
   timelineSettingKey,
 } from './timelineSettings';
-import type { DotElement, ExtGlobal, SyncSettingsListener, TimelinePositionData } from './types';
+import type { DotElement, ExtGlobal, SyncSettingsListener } from './types';
 /** Composes one conversation's DOM observation, state, navigation and timeline surfaces. */
 export class TimelineEngine {
   private conversationContainer: HTMLElement | null = null;
@@ -27,30 +27,27 @@ export class TimelineEngine {
   private zeroTurnsRetryCount = 0;
   private onSyncSettingsChanged: SyncSettingsListener | null = null;
   private static readonly SEARCH_HIGHLIGHT_CLASS = 'timeline-search-highlight';
-  /** Sync fields that are behaviour knobs; width and position belong to rail placement. */
+  /** Sync fields that control rail behaviour. */
   private static readonly SETTING_KNOBS: readonly TimelineSettingField[] = [
     'ScrollMode',
     'Style',
     'Side',
-    'HideContainer',
-    'Draggable',
-    'MarkerLevel',
   ];
   private readonly state: TimelineState;
-  private readonly geometry: TimelineHierarchyGeometry;
-  private readonly timestamps: TimelineTimestampOwner | null;
   private readonly navigation: TimelineNavigation;
   private readonly view: TimelineView;
   private tooltip: TimelineTooltip | null = null;
   private interactions: TimelineMarkerInteractions | null = null;
   private readonly lifetime = new AbortController();
   private recalcTimer: number | null = null;
+  private recalcDeadlineTimer: number | null = null;
+  private recalcFastPending = false;
+  private lastObservedTurnCount: number | null = null;
   private pluginSettings: Record<string, unknown> | null = null;
   /** The site's timeline sync values, as last read or changed. */
   private storedSettings: Record<string, unknown> = {};
   /** The settings the rail shows; later changes apply only the knobs that differ. */
   private applied: TimelineSettings | null = null;
-  private markerLevelSwitch = false;
   private readonly unsubscribeLanguage: () => void;
   // A scope aborts before awaiting pending startup, so old teardown cannot touch a newly mounted rail.
   constructor(
@@ -58,11 +55,6 @@ export class TimelineEngine {
     private readonly ownerSignal?: AbortSignal,
   ) {
     this.state = new TimelineState(() => this.onStateChange(), adapter.storage);
-    this.geometry = new TimelineHierarchyGeometry(
-      () => this.state.markers,
-      (id) => this.state.hierarchy.getMarkerLevel(id),
-      (id) => this.state.hierarchy.isMarkerCollapsed(id),
-    );
     this.navigation = new TimelineNavigation({
       virtualized: adapter.turns.navigation === 'virtualized',
       getMarkers: () => this.state.markers,
@@ -77,25 +69,18 @@ export class TimelineEngine {
       resolveStoredId: (id) => this.state.resolveMarkerIdForStorageId(id),
       onActiveChange: () => this.view.updateActiveDotUI(),
       onCurtainChange: (active) => this.view?.setNavigationCurtain(active),
-      onScroll: () => {
-        this.view.syncTimelineTrackToMain();
-        this.view.updateVirtualRangeAndRender();
-        this.view.updateSliderPosition();
-      },
-      animateRunner: (from, to, duration) => this.view.startRunner(from, to, duration),
+      onScroll: () => this.view.updateVirtualRangeAndRender(),
     });
-    this.view = new TimelineView(this.state, this.geometry, {
+    this.view = new TimelineView(this.state, {
       getViewport: () => this.navigation.viewport,
       getActiveId: () => this.navigation.activeTurnId,
       navigate: (id, index) => this.navigation.navigateToMarker(id, index, 'preview'),
       search: (query) => this.highlightSearchInDOM(query),
       onStyleChange: () => this.tooltip?.hide(true),
       onResize: () => this.tooltip?.refreshCurrent(),
-      storagePrefix: adapter.storage.settingsPrefix,
       getMountAnchor: () => adapter.mount.anchor(),
       position: adapter.mount.position === 'auto' ? undefined : adapter.mount.position,
     });
-    this.timestamps = adapter.timestamps(this.state);
     this.unsubscribeLanguage = onCachedLanguageChange(() => this.recalculateAndRenderMarkers());
     ownerSignal?.addEventListener('abort', this.onOwnerAbort, { once: true });
     if (ownerSignal?.aborted) this.destroy();
@@ -133,14 +118,6 @@ export class TimelineEngine {
     if (changed('side')) {
       this.view.setRailPosition(next.side);
     }
-    if (changed('hideContainer')) {
-      this.view.hideContainer = next.hideContainer;
-      this.view.applyContainerVisibility();
-    }
-    if (changed('draggable')) this.view.toggleDraggable(next.draggable);
-    // Levels follow the style too: they have a shape only on the dots rail.
-    if (changed('markerLevel')) this.setMarkerLevelEnabled(next.markerLevel);
-    else if (changed('style')) this.applyMarkerLevel();
   }
   private mountUI(): void {
     this.view.mount();
@@ -161,23 +138,12 @@ export class TimelineEngine {
           summary: marker?.summary ?? dot.getAttribute('aria-label') ?? '',
           assistantSummary: marker?.assistantSummary ?? '',
           starred: this.state.isMarkerStarred(id),
-          timestamp: id ? (this.timestamps?.formatTooltipTimestamp(id) ?? null) : null,
         };
       },
     });
     this.interactions = new TimelineMarkerInteractions(bar, this.tooltip, {
       navigate: (index, id) => this.navigation.navigateToMarker(id, index),
       toggleStar: (id) => void this.state.toggleStar(id),
-      getHierarchy: (id) =>
-        this.geometry.markerLevelEnabled
-          ? {
-              level: this.state.hierarchy.getMarkerLevel(id),
-              collapsed: this.state.hierarchy.isMarkerCollapsed(id),
-              canCollapse: this.geometry.canCollapseMarker(id),
-            }
-          : null,
-      setLevel: (id, level) => this.state.hierarchy.setMarkerLevel(id, level),
-      toggleCollapse: (id) => this.state.hierarchy.toggleCollapse(id),
     });
   }
   private onStateChange(): void {
@@ -187,28 +153,44 @@ export class TimelineEngine {
     // Syncing to the chat here would reset the user's manually scrolled rail after marker edits.
     this.view.updateTimelineGeometry();
     this.view.updateVirtualRangeAndRender();
-    this.view.updateSlider();
     this.view.updatePreviewMarkers();
     this.tooltip?.refreshCurrent();
   }
-  private setMarkerLevelEnabled(enabled: boolean): void {
-    this.markerLevelSwitch = enabled;
-    this.applyMarkerLevel();
-  }
-  // Levels have a shape only on the dots rail; compact and ruler stay flat and keep saved levels.
-  private applyMarkerLevel(): void {
-    const enabled = this.markerLevelSwitch && this.view.timelineStyle === 'dots';
-    this.geometry.markerLevelEnabled = enabled;
-    if (!enabled) this.interactions?.closeMenu();
-    this.onStateChange();
-  }
-  private debouncedRecalc = (): void => {
-    if (this.destroyed) return;
-    if (this.recalcTimer !== null) clearTimeout(this.recalcTimer);
-    this.recalcTimer = window.setTimeout(() => {
+  private clearRecalcTimers(): void {
+    if (this.recalcTimer !== null) {
+      clearTimeout(this.recalcTimer);
       this.recalcTimer = null;
-      this.recalculateAndRenderMarkers();
-    }, 200);
+    }
+    if (this.recalcDeadlineTimer !== null) {
+      clearTimeout(this.recalcDeadlineTimer);
+      this.recalcDeadlineTimer = null;
+    }
+    this.recalcFastPending = false;
+  }
+  private flushRecalc(): void {
+    this.clearRecalcTimers();
+    this.recalculateAndRenderMarkers();
+  }
+  private debouncedRecalc = (mayChangeTurnCount = false): void => {
+    if (this.destroyed || this.recalcFastPending) return;
+    // Flush turn count changes (e.g. a newly sent turn) promptly so continuous
+    // assistant streaming cannot starve the 200ms debounce and later slide dots
+    // out from under a hovered cursor. Skip count() on pure reply-text updates.
+    if (
+      mayChangeTurnCount &&
+      this.lastObservedTurnCount !== null &&
+      this.adapter.turns.count() !== this.lastObservedTurnCount
+    ) {
+      this.clearRecalcTimers();
+      this.recalcFastPending = true;
+      this.recalcTimer = window.setTimeout(() => this.flushRecalc(), 32);
+      return;
+    }
+    if (this.recalcTimer !== null) clearTimeout(this.recalcTimer);
+    this.recalcTimer = window.setTimeout(() => this.flushRecalc(), 200);
+    if (this.recalcDeadlineTimer === null) {
+      this.recalcDeadlineTimer = window.setTimeout(() => this.flushRecalc(), 400);
+    }
   };
   destroy(): void {
     if (this.destroyed) return;
@@ -219,7 +201,7 @@ export class TimelineEngine {
     this.unregisterSyncSettingsListener();
     this.mutationObserver?.disconnect();
     this.intersectionObserver?.disconnect();
-    if (this.recalcTimer !== null) clearTimeout(this.recalcTimer);
+    this.clearRecalcTimers();
     if (this.zeroTurnsTimer !== null) clearTimeout(this.zeroTurnsTimer);
     this.adapter.turns.stop();
     this.navigation.destroy();
@@ -228,7 +210,6 @@ export class TimelineEngine {
     this.clearSearchHighlights();
     this.view.destroy();
     this.state.destroy();
-    this.timestamps?.destroy();
     this.conversationContainer = null;
   }
   async init(): Promise<void> {
@@ -241,8 +222,6 @@ export class TimelineEngine {
     this.setupObservers();
     await this.state.init();
     if (this.destroyed) return;
-    await this.timestamps?.init();
-    if (this.destroyed) return;
     // Ensure initial render even when Gemini DOM is already stable (no mutations after observer attaches)
     this.recalculateAndRenderMarkers();
     // Handle URL hash for starred message navigation
@@ -254,41 +233,25 @@ export class TimelineEngine {
         [this.settingKey('ScrollMode')]: 'jump',
         [this.settingKey('Style')]: 'dots',
         [this.settingKey('Side')]: 'right',
-        [this.settingKey('HideContainer')]: false,
-        [this.settingKey('BarWidth')]: null,
-        [this.settingKey('Draggable')]: false,
-        [this.settingKey('MarkerLevel')]: false,
-        [this.settingKey('Position')]: null,
         [StorageKeys.LANGUAGE]: null,
       };
 
       let res: Record<string, unknown> | null = null;
-      // prefer chrome.storage or browser.storage if available to sync with popup
-      if (g.chrome?.storage?.sync || g.browser?.storage?.sync) {
+      if (g.chrome?.storage?.sync?.get) {
         res = await new Promise((resolve) => {
-          if (g.chrome?.storage?.sync?.get) {
-            g.chrome.storage.sync.get(
-              defaults as Record<string, unknown>,
-              (items: Record<string, unknown>) => {
-                if (g.chrome.runtime.lastError) {
-                  console.error(
-                    `[Timeline] chrome.storage.get failed: ${g.chrome.runtime.lastError.message}`,
-                  );
-                  resolve(null);
-                } else {
-                  resolve(items);
-                }
-              },
-            );
-          } else {
-            g.browser?.storage?.sync
-              ?.get(defaults)
-              .then(resolve)
-              .catch((error: Error) => {
-                console.error(`[Timeline] browser.storage.get failed: ${error.message}`);
+          g.chrome!.storage!.sync!.get(
+            defaults as Record<string, unknown>,
+            (items: Record<string, unknown>) => {
+              if (g.chrome?.runtime?.lastError) {
+                console.error(
+                  `[Timeline] chrome.storage.get failed: ${g.chrome.runtime.lastError.message}`,
+                );
                 resolve(null);
-              });
-          }
+              } else {
+                resolve(items);
+              }
+            },
+          );
         });
       } else {
         // No extension storage available, try to load critical fallback from localStorage
@@ -302,17 +265,8 @@ export class TimelineEngine {
       this.applied = settings;
       this.navigation.mode = settings.scrollMode;
       this.view.timelineStyle = settings.style;
-      this.view.hideContainer = settings.hideContainer;
-      this.view.placement.restoreWidth(res?.[this.settingKey('BarWidth')]);
-      this.view.applyContainerVisibility();
       this.view.applyTimelineStyle();
-      this.view.toggleDraggable(settings.draggable);
-      this.setMarkerLevelEnabled(settings.markerLevel);
       this.view.rtl = applyRTLClass(res?.[StorageKeys.LANGUAGE] as string | null | undefined);
-
-      this.view.placement.restorePosition(
-        res?.[this.settingKey('Position')] as TimelinePositionData | undefined,
-      );
       this.view.setRailPosition(settings.side);
       this.view.previewPanel?.reposition();
 
@@ -333,7 +287,7 @@ export class TimelineEngine {
     if (this.destroyed || this.onSyncSettingsChanged) return;
     try {
       const g = globalThis as ExtGlobal;
-      const onChanged = g.chrome?.storage?.onChanged || g.browser?.storage?.onChanged;
+      const onChanged = g.chrome?.storage?.onChanged;
       if (!onChanged) return;
       this.onSyncSettingsChanged = (
         changes: Record<string, { newValue: unknown }>,
@@ -349,16 +303,6 @@ export class TimelineEngine {
             updated[this.settingKey(field)] = changes[this.settingKey(field)].newValue;
           this.storedSettings = updated;
           this.applyChangedSettings();
-        }
-        if (changes?.[this.settingKey('BarWidth')]) {
-          if (this.view.placement.restoreWidth(changes[this.settingKey('BarWidth')].newValue)) {
-            this.view.applyContainerVisibility();
-          }
-        }
-        if (changes?.[this.settingKey('Position')]) {
-          this.view.placement.updateSavedPosition(
-            changes[this.settingKey('Position')].newValue as TimelinePositionData | null,
-          );
         }
         if (changes?.[StorageKeys.LANGUAGE]) {
           const newLang = changes[StorageKeys.LANGUAGE].newValue as string | null | undefined;
@@ -376,7 +320,6 @@ export class TimelineEngine {
     try {
       const g = globalThis as ExtGlobal;
       g.chrome?.storage?.onChanged?.removeListener?.(this.onSyncSettingsChanged);
-      g.browser?.storage?.onChanged?.removeListener?.(this.onSyncSettingsChanged);
     } catch {}
     this.onSyncSettingsChanged = null;
   }
@@ -406,6 +349,7 @@ export class TimelineEngine {
       !this.navigation.viewport
     )
       return;
+    this.clearRecalcTimers();
     if (this.adapter.turns.navigation === 'virtualized') {
       const anchor = this.adapter.turns.anchor;
       if (anchor && this.adapter.viewport(anchor) !== this.navigation.viewport) {
@@ -413,8 +357,8 @@ export class TimelineEngine {
       }
     }
     const snapshot = this.adapter.turns.read(this.state.markers);
+    this.lastObservedTurnCount = this.adapter.turns.count();
     if (snapshot.mountedCount === 0 && this.adapter.turns.navigation !== 'virtualized') {
-      this.timestamps?.update([], []);
       if (!this.zeroTurnsTimer) {
         this.zeroTurnsRetryCount++;
         // Empty-page polling with backoff: 200ms for the first 30 attempts,
@@ -460,7 +404,6 @@ export class TimelineEngine {
     this.view.measureMarkers(elements);
     this.state.replaceMarkers(nextMarkers);
     this.view.syncRailPlacement();
-    this.timestamps?.update(previousMarkers, nextMarkers);
     this.view.updateTimelineGeometry();
     // Virtualized adapters select the viewport's nearest turn instead of Gemini's initial last turn.
     if (this.adapter.turns.navigation === 'virtualized') {
@@ -472,15 +415,20 @@ export class TimelineEngine {
       this.navigation.activeTurnId = this.state.markers[this.state.markers.length - 1].id;
     }
     this.updateIntersectionObserverTargetsFromMarkers();
-    this.view.syncTimelineTrackToMain();
     this.view.updateVirtualRangeAndRender();
     this.view.updateActiveDotUI();
     this.navigation.scheduleScrollSync();
     this.view.updatePreviewMarkers();
+    this.tooltip?.refreshCurrent();
   };
 
   private readonly onTurnsChanged: MutationCallback = (records) => {
-    if (!this.shouldIgnoreSelfInjectedMutations(records)) this.debouncedRecalc();
+    if (this.destroyed || this.recalcFastPending) return;
+    if (this.shouldIgnoreSelfInjectedMutations(records)) return;
+    const mayChangeCount = this.adapter.turns.mayChangeTurnCount
+      ? this.adapter.turns.mayChangeTurnCount(records)
+      : records.some((record) => record.type !== 'characterData');
+    this.debouncedRecalc(mayChangeCount);
   };
   private setupObservers(): void {
     if (this.destroyed) return;
@@ -538,8 +486,6 @@ export class TimelineEngine {
     const id = dot.dataset.targetTurnId || '';
     if (id && this.state.isMarkerStarred(id)) fullText = `★ ${fullText}`;
 
-    const timestamp = this.timestamps?.formatTooltipTimestamp(id);
-    if (timestamp) fullText = timestamp + '\n' + fullText;
     return fullText;
   }
 
@@ -654,7 +600,7 @@ export class TimelineEngine {
 
   /**
    * True when every record was caused by the timeline's own DOM injections
-   * (message timestamps or search-highlight marks). Those mutations must not
+   * (navigation veils or search-highlight marks). Those mutations must not
    * re-trigger a full marker recalc.
    */
   private shouldIgnoreSelfInjectedMutations(records: MutationRecord[]): boolean {
@@ -673,17 +619,14 @@ export class TimelineEngine {
   private isSelfInjectedMutationNode(node: Node): boolean {
     if (node instanceof HTMLElement) {
       return (
-        node.classList.contains('gv-timestamp') ||
         node.classList.contains('gv-navigation-veil') ||
         node.classList.contains(TimelineEngine.SEARCH_HIGHLIGHT_CLASS) ||
-        !!node.closest(`.gv-timestamp, .gv-navigation-veil, .${TimelineEngine.SEARCH_HIGHLIGHT_CLASS}`)
+        !!node.closest(`.gv-navigation-veil, .${TimelineEngine.SEARCH_HIGHLIGHT_CLASS}`)
       );
     }
 
     if (node.nodeType === Node.TEXT_NODE) {
-      return !!node.parentElement?.closest(
-        `.gv-timestamp, .${TimelineEngine.SEARCH_HIGHLIGHT_CLASS}`,
-      );
+      return !!node.parentElement?.closest(`.${TimelineEngine.SEARCH_HIGHLIGHT_CLASS}`);
     }
 
     return false;

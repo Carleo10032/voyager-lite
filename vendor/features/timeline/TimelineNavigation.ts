@@ -15,7 +15,6 @@ export interface TimelineNavigationMarker {
 }
 
 type Direction = 'previous' | 'next';
-type TimelineSpringProfile = 'ios' | 'snappy' | 'gentle';
 
 interface TimelineNavigationOptions {
   virtualized?: boolean;
@@ -30,15 +29,6 @@ interface TimelineNavigationOptions {
   onActiveChange(id: string | null): void;
   onScroll(): void;
   onCurtainChange?(active: boolean): void;
-  animateRunner(fromIndex: number, toIndex: number, duration: number): void;
-}
-
-export function getTimelineSpringProfile(): TimelineSpringProfile {
-  try {
-    const value = localStorage.getItem('geminiTimelineSpring');
-    if (value === 'snappy' || value === 'gentle') return value;
-  } catch {}
-  return 'ios';
 }
 
 /** Owns navigation for one conversation, including its viewport and pending work. */

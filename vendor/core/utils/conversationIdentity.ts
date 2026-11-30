@@ -30,6 +30,14 @@ function stripAccountSlotPrefix(pathname: string): string {
   return pathname.replace(/^\/u\/\d+(?=\/)/, '');
 }
 
+export function extractRouteUserIdFromUrl(url: string): string | null {
+  try {
+    return new URL(url).pathname.match(/^\/u\/(\d+)\//)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function extractConversationIdFromUrl(input: string): string | null {
   const parsed = parseUrl(input);
   const pathname = parsed ? parsed.pathname : String(input || '');

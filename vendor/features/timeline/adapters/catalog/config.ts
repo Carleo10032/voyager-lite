@@ -1,5 +1,4 @@
-import type { SendSite } from '@/features/plugins/sends/trackUserSends';
-
+/* Modified for Voyager Lite on 2026-11-30. See UPSTREAM.md for provenance and changes. */
 export interface CatalogTimelineConfig {
   readonly siteId: string;
   readonly siteLabel: string;
@@ -17,9 +16,4 @@ export interface CatalogTimelineConfig {
   readonly position: 'left' | 'right';
   readonly pluginId: string;
   readonly coachmarkId: string;
-  /** The site's send inputs; without them the timeline shows no message times. */
-  readonly sendSite?: SendSite | null;
 }
-
-/** Keep the existing once-per-user guide identity across every catalog site. */
-export const TIMELINE_STYLE_COACHMARK_ID = 'claude-timeline-compact-style-intro-v1';

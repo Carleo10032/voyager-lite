@@ -21,11 +21,7 @@
  *   atmosphere of Shinjuku Gyoen in the rain.
  */
 
-import { resolveVisualEffect } from './resolveEffect';
-
 const CANVAS_ID = 'gv-rain-effect-canvas';
-const STORAGE_KEY = 'gvVisualEffect';
-const EFFECT_VALUE = 'rain';
 
 /** Wind angle in radians (~8° from vertical) */
 const WIND_ANGLE = 0.14;
@@ -331,32 +327,4 @@ function forceDisable(): void {
   finalizeDrain();
 }
 
-export function startRainEffect(): void {
-  try {
-    chrome.storage?.sync?.get({ [STORAGE_KEY]: null }, (res) => {
-      if (resolveVisualEffect(res) === EFFECT_VALUE) {
-        enable();
-      }
-    });
-  } catch (e) {
-    console.error('[Gemini Voyager] Failed to get rain effect setting:', e);
-  }
-
-  try {
-    chrome.storage?.onChanged?.addListener((changes, area) => {
-      if (area === 'sync' && changes[STORAGE_KEY]) {
-        if (changes[STORAGE_KEY].newValue === EFFECT_VALUE) {
-          enable();
-        } else {
-          disable();
-        }
-      }
-    });
-  } catch (e) {
-    console.error('[Gemini Voyager] Failed to add storage listener for rain effect:', e);
-  }
-
-  window.addEventListener('beforeunload', () => {
-    forceDisable();
-  });
-}
+export const rainEffect = { enable, disable, forceDisable };

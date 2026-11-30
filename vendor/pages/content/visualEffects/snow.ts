@@ -18,11 +18,7 @@
  * - ~160 particles total — negligible GPU/CPU overhead
  */
 
-import { resolveVisualEffect } from './resolveEffect';
-
 const CANVAS_ID = 'gv-snow-effect-canvas';
-const STORAGE_KEY = 'gvVisualEffect';
-const EFFECT_VALUE = 'snow';
 
 /**
  * Three layers simulate depth-of-field:
@@ -250,38 +246,4 @@ function forceDisable(): void {
   finalizeDrain();
 }
 
-/**
- * Initialize and start the snow effect feature
- */
-export function startSnowEffect(): void {
-  // 1) Read initial setting
-  try {
-    chrome.storage?.sync?.get({ [STORAGE_KEY]: null }, (res) => {
-      if (resolveVisualEffect(res) === EFFECT_VALUE) {
-        enable();
-      }
-    });
-  } catch (e) {
-    console.error('[Gemini Voyager] Failed to get snow effect setting:', e);
-  }
-
-  // 2) Respond to storage changes
-  try {
-    chrome.storage?.onChanged?.addListener((changes, area) => {
-      if (area === 'sync' && changes[STORAGE_KEY]) {
-        if (changes[STORAGE_KEY].newValue === EFFECT_VALUE) {
-          enable();
-        } else {
-          disable();
-        }
-      }
-    });
-  } catch (e) {
-    console.error('[Gemini Voyager] Failed to add storage listener for snow effect:', e);
-  }
-
-  // 3) Immediate cleanup on page unload (no need to drain)
-  window.addEventListener('beforeunload', () => {
-    forceDisable();
-  });
-}
+export const snowEffect = { enable, disable, forceDisable };

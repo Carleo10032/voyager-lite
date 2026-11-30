@@ -17,7 +17,6 @@ const bundle = await build({
     contents: `
       export { TimelineTooltip } from './vendor/features/timeline/TimelineTooltip.ts';
       export { TimelinePreviewPanel } from './vendor/features/timeline/TimelinePreviewPanel.ts';
-      export { TimelineRailPlacement } from './vendor/features/timeline/TimelineRailPlacement.ts';
       export { TimelineView } from './vendor/features/timeline/TimelineView.ts';
     `,
     resolveDir: process.cwd(),
@@ -298,14 +297,7 @@ test('TimelineView places left rail 15px inside chat scroller, tracks sidebar re
   env.document.body.appendChild(scroller);
 
   const state = { markers: [{ id: 'm1', element: scroller, summary: 'hello', baseN: 0.5, starred: false }], toggleStar() {} };
-  const geometry = {
-    markerLevelEnabled: false,
-    getHiddenMarkerIndices: () => new Set(),
-    calculateCollapsedPositions: () => ({ desiredY: [100] }),
-    isMarkerCollapsed: () => false,
-    getMarkerLevel: () => 1,
-  };
-  const view = new env.TimelineView(state, geometry, {
+  const view = new env.TimelineView(state, {
     mountAnchor: env.document.body,
     position: 'right',
     getViewport: () => scroller,
@@ -358,7 +350,6 @@ test('TimelineView places left rail 15px inside chat scroller, tracks sidebar re
   // A freshly rebuilt TimelineView (e.g. after deleting a Gemini chat and routing to /app) inherits lastKnownChatLeft instead of flashing at 15px.
   const rebuilt = new env.TimelineView(
     { markers: [], toggleStar() {} },
-    geometry,
     {
       mountAnchor: env.document.body,
       position: 'left',

@@ -19,11 +19,6 @@ export function readSettings(raw: Record<string, unknown>, siteId: string): Reso
     enabled: (raw[enabledKey(siteId)] ?? raw.liteTimeline) !== false,
     timelineStyle: style === 'compact' || style === 'ruler' ? style : 'dots',
     timelineSide: isTimelineSide(side) ? side : 'right',
-    hideContainer: true,
-    draggableTimeline: false,
-    markerLevelEnabled: false,
-    preventAutoScrollEnabled: false,
-    showMessageTimestamps: false,
   };
 }
 export function readGlobalSettings(raw: Record<string, unknown>, siteIds: readonly string[]): ResolvedSettings {
@@ -41,11 +36,6 @@ export function readGlobalSettings(raw: Record<string, unknown>, siteIds: readon
     styleMixed,
     timelineSide: firstSide,
     sideMixed,
-    hideContainer: true,
-    draggableTimeline: false,
-    markerLevelEnabled: false,
-    preventAutoScrollEnabled: false,
-    showMessageTimestamps: false,
   };
 }
 export function enabledPatch(scope: SettingsScope, enabled: boolean, siteIds: readonly string[] = []): Record<string, unknown> {

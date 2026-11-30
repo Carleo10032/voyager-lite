@@ -1,5 +1,4 @@
-import browser from 'webextension-polyfill';
-
+/* Modified for Voyager Lite on 2026-11-30. See UPSTREAM.md for provenance and changes. */
 import { StorageKeys } from '@/core/types/common';
 
 import { type AppLanguage, localeFromLanguage, normalizeLanguage } from './language';
@@ -9,19 +8,7 @@ type StorageAreaName = 'sync' | 'local';
 
 const readStorageValue = async (area: StorageAreaName): Promise<unknown> => {
   try {
-    const storageArea = browser.storage?.[area];
-    if (storageArea?.get) {
-      const result = await storageArea.get(StorageKeys.LANGUAGE);
-      if (result && typeof result === 'object') {
-        return (result as Record<string, unknown>)[StorageKeys.LANGUAGE];
-      }
-    }
-  } catch {
-    // Fall through to chrome.* fallback below.
-  }
-
-  try {
-    const chromeStorage = chrome?.storage?.[area];
+    const chromeStorage = typeof chrome !== 'undefined' ? chrome.storage?.[area] : undefined;
     if (!chromeStorage?.get) return null;
     return await new Promise<unknown>((resolve) => {
       chromeStorage.get(StorageKeys.LANGUAGE, (result) => {
@@ -59,8 +46,8 @@ export async function getCurrentLanguage(): Promise<AppLanguage> {
 
   // Fall back to browser UI language
   try {
-    const browserLang = browser.i18n.getUILanguage();
-    return normalizeLanguage(browserLang);
+    const browserLang = typeof chrome !== 'undefined' ? chrome.i18n?.getUILanguage?.() : undefined;
+    return browserLang ? normalizeLanguage(browserLang) : 'en';
   } catch {
     return 'en';
   }
@@ -108,12 +95,14 @@ export async function initI18n(): Promise<void> {
   // start, so register once per page instead of once per caller.
   if (languageListenerInstalled) return;
   languageListenerInstalled = true;
-  browser.storage.onChanged.addListener((changes, areaName) => {
-    const next = changes[StorageKeys.LANGUAGE]?.newValue;
-    if ((areaName === 'sync' || areaName === 'local') && typeof next === 'string') {
-      applyCachedLanguage(normalizeLanguage(next));
-    }
-  });
+  if (typeof chrome !== 'undefined') {
+    chrome.storage?.onChanged?.addListener((changes, areaName) => {
+      const next = changes[StorageKeys.LANGUAGE]?.newValue;
+      if ((areaName === 'sync' || areaName === 'local') && typeof next === 'string') {
+        applyCachedLanguage(normalizeLanguage(next));
+      }
+    });
+  }
 }
 
 /**

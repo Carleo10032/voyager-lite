@@ -354,6 +354,7 @@ function writeAnchors(container: HTMLElement, turns: MirrorTurn[]): void {
 
 let lastInputs: unknown[] = [];
 let lastLayoutSig = '';
+let lastTurnKeysSig = '';
 let lastPublishedRoot: HTMLElement | null = null;
 let lastPublishedConversation: string | null = null;
 let lastPublishedReady = false;
@@ -390,6 +391,7 @@ function publishThread(
   conversationId: string | null,
   ready: boolean,
   changed = false,
+  turnsChanged = true,
 ): void {
   if (root) {
     setAttr(root, 'data-gv-thread-conversation', conversationId);
@@ -406,7 +408,10 @@ function publishThread(
   lastPublishedRoot = root;
   lastPublishedConversation = conversationId;
   lastPublishedReady = ready;
-  window.postMessage({ __gvType: 'gv-thread-updated', conversationId, ready }, location.origin);
+  window.postMessage(
+    { __gvType: 'gv-thread-updated', conversationId, ready, turnsChanged },
+    location.origin,
+  );
 }
 
 /** One mirror pass; returns the number of exchanges mirrored. */
@@ -425,6 +430,7 @@ export function syncThreadMirror(): number {
     root?.querySelectorAll(`[${LAYER_ATTR}]`).forEach((layer) => layer.remove());
     lastInputs = [];
     lastLayoutSig = '';
+    lastTurnKeysSig = '';
     publishThread(root, expected, false);
     return 0;
   }
@@ -443,7 +449,7 @@ export function syncThreadMirror(): number {
   ];
   const layerPresent = !!container.querySelector(`:scope > [${LAYER_ATTR}]`);
   if (layerPresent && sig === lastLayoutSig && inputs.every((v, i) => v === lastInputs[i])) {
-    publishThread(root, list.conversationId, true);
+    publishThread(root, list.conversationId, true, false, false);
     return layout.turnKeys.length;
   }
   const turns = readTurns(list);
@@ -451,14 +457,18 @@ export function syncThreadMirror(): number {
     root?.querySelectorAll(`[${LAYER_ATTR}]`).forEach((layer) => layer.remove());
     lastInputs = [];
     lastLayoutSig = '';
+    lastTurnKeysSig = '';
     publishThread(root, expected, false);
     return 0;
   }
   writeAnchors(container, turns);
   setAttr(ensureLayer(container), 'data-gv-thread-conversation', list.conversationId);
+  const turnKeysSig = turns.map((turn) => turn.key).join('|');
+  const turnsChanged = !layerPresent || turnKeysSig !== lastTurnKeysSig;
   lastInputs = inputs;
   lastLayoutSig = sig;
-  publishThread(root, list.conversationId, true, true);
+  lastTurnKeysSig = turnKeysSig;
+  publishThread(root, list.conversationId, true, true, turnsChanged);
   return turns.length;
 }
 
@@ -468,6 +478,7 @@ function clearMirrorState(): void {
   observedContainer = null;
   lastInputs = [];
   lastLayoutSig = '';
+  lastTurnKeysSig = '';
   document.querySelectorAll(`[${LAYER_ATTR}]`).forEach((layer) => layer.remove());
   const root = activeRoot();
   publishThread(root, routeConversationId(), false);

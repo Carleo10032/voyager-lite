@@ -1,6 +1,5 @@
 import type {
   TimelineAdapter,
-  TimelineTimestampOwner,
   TimelineTurnSource,
   TimelineTurnSnapshot,
 } from '../../TimelineAdapter';
@@ -8,7 +7,6 @@ import type { TimelineMarker } from '../../types';
 import { createCatalogTimelineStoragePolicy } from './CatalogTimelineStorage';
 import { CatalogTurnOwnership } from './CatalogTurnOwnership';
 import type { CatalogTimelineConfig } from './config';
-import type { CatalogSendTimestamps } from './sendTimestamps';
 import { turnSummary, userTurnDisplayOverride, userTurnSummary } from './turnHash';
 import { hostTurnId } from './hostTurnId';
 import { type Marker, type MountedTurn, mergeMountedTurns, rememberedMarkers } from './turnMerge';
@@ -24,7 +22,6 @@ export class CatalogTimelineAdapter implements TimelineAdapter {
   constructor(
     config: CatalogTimelineConfig,
     ownership: CatalogTurnOwnership,
-    private readonly sendTimes: CatalogSendTimestamps | null = null,
   ) {
     this.route = { siteId: config.siteId, url: location.href.split('#')[0] };
     this.mount = {
@@ -39,9 +36,6 @@ export class CatalogTimelineAdapter implements TimelineAdapter {
   }
   viewport(element: HTMLElement): HTMLElement {
     return this.turns.viewport(element);
-  }
-  timestamps(): TimelineTimestampOwner | null {
-    return this.sendTimes?.ownerFor(this.route.url) ?? null;
   }
 }
 
@@ -153,7 +147,10 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
       typeof window !== 'undefined' &&
       typeof window.addEventListener === 'function'
     ) {
-      this.onMirrorUpdated = () => callback([], observer);
+      this.onMirrorUpdated = (turnsChanged: boolean) => {
+        this.lastMirrorTurnsChanged = this.lastMirrorTurnsChanged || turnsChanged;
+        callback([], observer);
+      };
       window.addEventListener('message', this.onThreadMessage);
     }
     if (this.root)
@@ -169,10 +166,13 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
   }
   private known: Marker[] = [];
   private lastGrokRid: string | null | undefined = undefined;
-  private onMirrorUpdated: (() => void) | null = null;
+  private lastMirrorTurnsChanged = false;
+  private onMirrorUpdated: ((turnsChanged: boolean) => void) | null = null;
   private readonly onThreadMessage = (event: MessageEvent): void => {
     if (event.source !== window || event.origin !== location.origin) return;
-    if (event.data?.__gvType === 'gv-thread-updated') this.onMirrorUpdated?.();
+    if (event.data?.__gvType === 'gv-thread-updated') {
+      this.onMirrorUpdated?.(event.data.turnsChanged !== false);
+    }
   };
   private detachListeners(): void {
     document.removeEventListener('submit', this.onEditSubmit, true);
@@ -185,6 +185,7 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
       window.removeEventListener('message', this.onThreadMessage);
     }
     this.onMirrorUpdated = null;
+    this.lastMirrorTurnsChanged = false;
   }
   private truncateBranch(siteId: string, element: HTMLElement): void {
     const id = hostTurnId(siteId, element);
@@ -365,6 +366,7 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
   }
 
   read(previous: TimelineMarker[]): TimelineTurnSnapshot {
+    this.lastMirrorTurnsChanged = false;
     const scope = this.activeScope();
     if (!scope) return { markers: [], mountedCount: 0 };
     const isRendered = renderedCheck();
@@ -576,6 +578,50 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
     return result;
   }
 
+  private elementOf(node: Node): Element | null {
+    return node instanceof Element ? node : node.parentElement;
+  }
+
+  private isOwnTimelineUi(element: Element | null): boolean {
+    return !!element?.closest(
+      '[data-gv-turn-navigator], .timeline-preview-panel, .timeline-preview-toggle, .timeline-tooltip, .gv-navigation-veil',
+    );
+  }
+
+  private touchesSelector(node: Node, selector: string): boolean {
+    const element = this.elementOf(node);
+    return !!(element?.closest(selector) || element?.querySelector(selector));
+  }
+
+  mayChangeTurnCount(records: MutationRecord[]): boolean {
+    if (records.length === 0) {
+      const changed = this.lastMirrorTurnsChanged;
+      this.lastMirrorTurnsChanged = false;
+      return changed;
+    }
+    const userSelectors = [
+      this.config.turnSelector,
+      this.config.threadMirror ? `[${THREAD_ANCHOR_LAYER_ATTR}], ${THREAD_ANCHOR_SELECTOR}` : '',
+    ]
+      .filter(Boolean)
+      .join(', ');
+    const assistantSelector = this.config.assistantTurnSelector || '';
+    return records.some((record) => {
+      if (record.type === 'characterData') return false;
+      const targetEl = this.elementOf(record.target);
+      if (this.isOwnTimelineUi(targetEl)) return false;
+      if (record.type === 'attributes') {
+        return togglesVisibility(record) && this.touchesSelector(record.target, userSelectors);
+      }
+      if (record.addedNodes.length === 0 && record.removedNodes.length === 0) return false;
+      // Streaming reply DOM mutations inside assistant turns cannot add/remove user turns.
+      if (assistantSelector && targetEl?.closest(assistantSelector)) return false;
+      return [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)].some(
+        (node) => node.nodeType === 1 && this.touchesSelector(node, userSelectors),
+      );
+    });
+  }
+
   shouldRefresh(records: MutationRecord[]): boolean {
     const selectors = [
       this.config.turnSelector,
@@ -584,23 +630,17 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
     ]
       .filter(Boolean)
       .join(', ');
-    const elementOf = (node: Node): Element | null =>
-      node instanceof Element ? node : node.parentElement;
-    const touches = (node: Node): boolean => {
-      const element = elementOf(node);
-      return !!(element?.closest(selectors) || element?.querySelector(selectors));
-    };
     return records.some((record) => {
-      if (
-        elementOf(record.target)?.closest(
-          '[data-gv-turn-navigator], .timeline-preview-panel, .timeline-preview-toggle, .timeline-tooltip, .gv-navigation-veil',
-        )
-      )
-        return false;
-      if (record.type === 'attributes') return togglesVisibility(record) && touches(record.target);
+      const targetEl = this.elementOf(record.target);
+      if (this.isOwnTimelineUi(targetEl)) return false;
+      if (record.type === 'attributes') {
+        return togglesVisibility(record) && this.touchesSelector(record.target, selectors);
+      }
       return (
-        !!elementOf(record.target)?.closest(selectors) ||
-        [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)].some(touches)
+        !!targetEl?.closest(selectors) ||
+        [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)].some((node) =>
+          this.touchesSelector(node, selectors),
+        )
       );
     });
   }

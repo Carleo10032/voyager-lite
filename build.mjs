@@ -4,7 +4,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 const root=process.cwd();
 const {version}=JSON.parse(await fs.readFile('package.json','utf8'));
-export const options={bundle:true,target:'chrome120',platform:'browser',format:'iife',alias:{'@':path.join(root,'vendor'),'@locales':path.join(root,'vendor/locales')},define:{'import.meta.env':'{}'},plugins:[{name:'inline-css',setup(build){build.onResolve({filter:/\.css\?inline$/},args=>({path:path.resolve(args.resolveDir,args.path.split('?')[0]),namespace:'inline-css'}));build.onLoad({filter:/.*/,namespace:'inline-css'},async args=>({contents:await fs.readFile(args.path,'utf8'),loader:'text'}));}}]};
+export const options={bundle:true,target:'chrome120',platform:'browser',format:'iife',alias:{'@':path.join(root,'vendor'),'@locales':path.join(root,'vendor/locales')},define:{'import.meta.env':'{}'},plugins:[{name:'inline-css',setup(build){build.onResolve({filter:/\.css\?inline$/},args=>({path:path.resolve(args.resolveDir,args.path.split('?')[0]),namespace:'inline-css'}));build.onLoad({filter:/.*/,namespace:'inline-css'},async args=>{const {code}=await esbuild.transform(await fs.readFile(args.path,'utf8'),{loader:'css',minify:true});return {contents:code,loader:'text'};});}}]};
 await fs.rm('dist',{recursive:true,force:true});
 await fs.mkdir('dist',{recursive:true});
 await fs.cp('public','dist',{recursive:true});

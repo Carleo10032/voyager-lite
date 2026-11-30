@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.3.0 — 2026-11-30
+
+- Replace the gliding active indicator overlay with direct platform-accent highlighting on active and hovered nodes/ticks (with a `1.25×` hover scale on Dots) and switch active highlight when a user turn crosses the viewport midpoint.
+- Keep hover tooltips and ruler waves stable during post-send streaming by flushing turn-count changes quickly (`32ms`), bounding streaming refreshes (`400ms`), and prioritizing hovered nodes over stale focus.
+- Keep the reading position when releasing a long press on a timeline star, and show the matching passage when searching long prompts in the preview panel.
+- Simplify Sakura rendering to main-thread canvas, minify inline timeline CSS at build time, remove unused upstream modules/locales/dependencies (`dompurify`, `webextension-polyfill`), and repair clean dependency installation.
+
 ## 3.2.0 — 2026-11-27
 
 - Add a short, GPU-composited sliding active indicator (`.gv-timeline-active-indicator`, `180ms cubic-bezier(0.22, 1, 0.36, 1)`) across all timeline styles (Dots, Ruler, Compact) and both rail sides (`left` / `right`) on all four platforms (ChatGPT, Claude, Gemini, Grok), while keeping hover/focus states in a distinct neutral tint so the target node does not light up in active accent color before the gliding indicator arrives.

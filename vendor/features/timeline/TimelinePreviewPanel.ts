@@ -1,5 +1,4 @@
-import browser from 'webextension-polyfill';
-
+/* Modified for Voyager Lite on 2026-11-30. See UPSTREAM.md for provenance and changes. */
 import { StorageKeys } from '@/core/types/common';
 import { GV_RTL_CLASS, detectRTL } from '@/core/utils/rtl';
 import { getTranslationSync } from '@/utils/i18n';
@@ -53,7 +52,7 @@ export class TimelinePreviewPanel {
   private onAnchorClick: ((event: MouseEvent) => void) | null = null;
   private anchorWasOpenOnPointerDown: boolean | null = null;
   private onStorageChanged:
-    | ((changes: Record<string, browser.Storage.StorageChange>, areaName: string) => void)
+    | ((changes: Record<string, chrome.storage.StorageChange>, areaName: string) => void)
     | null = null;
 
   constructor(
@@ -254,7 +253,9 @@ export class TimelinePreviewPanel {
     }
     this.anchorWasOpenOnPointerDown = null;
     if (this.onStorageChanged) {
-      browser.storage.onChanged.removeListener(this.onStorageChanged);
+      if (typeof chrome !== 'undefined') {
+        chrome.storage?.onChanged?.removeListener(this.onStorageChanged);
+      }
       this.onStorageChanged = null;
     }
     this.toggleBtn?.remove();
@@ -429,7 +430,9 @@ export class TimelinePreviewPanel {
         this.updateTranslatedText();
       }
     };
-    browser.storage.onChanged.addListener(this.onStorageChanged);
+    if (typeof chrome !== 'undefined') {
+      chrome.storage?.onChanged?.addListener(this.onStorageChanged);
+    }
   }
 
   private updateTranslatedText(): void {
@@ -675,7 +678,7 @@ export class TimelinePreviewPanel {
     const text = document.createElement('span');
     text.className = 'timeline-preview-text';
     text.setAttribute('dir', 'auto');
-    const displayText = this.truncateText(marker.summary, 80);
+    const displayText = this.previewText(marker.summary);
     if (this.searchQuery) {
       this.appendHighlighted(text, displayText, this.searchQuery);
     } else {
@@ -713,9 +716,13 @@ export class TimelinePreviewPanel {
     }
   }
 
-  private truncateText(text: string, maxLen: number): string {
-    if (text.length <= maxLen) return text;
-    return text.slice(0, maxLen - 1) + '\u2026';
+  private previewText(summary: string): string {
+    const limit = 80;
+    const match = this.searchQuery ? summary.toLowerCase().indexOf(this.searchQuery.toLowerCase()) : 0;
+    // The row is a single line. Keep the match near its start even in narrow panels.
+    const start = Math.max(0, match - 4);
+    const end = Math.min(summary.length, Math.max(start + limit, match + this.searchQuery.length));
+    return (start ? '…' : '') + summary.slice(start, end) + (end < summary.length ? '…' : '');
   }
 
   private updateActiveHighlight(): void {
