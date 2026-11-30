@@ -13,5 +13,3 @@ export const StorageKeys = {
   SAVED_LIBRARY_STAR_TOMBSTONES: 'gvSavedLibraryStarTombstones',
   LANGUAGE: 'language',
 } as const;
-
-export type StorageKey = (typeof StorageKeys)[keyof typeof StorageKeys];
