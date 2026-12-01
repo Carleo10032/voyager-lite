@@ -10,7 +10,7 @@ export interface ResolvedSettings extends TimelineSettingsValues {
   sideMixed?: boolean;
 }
 
-export function enabledKey(siteId: string) { return `liteTimeline:${siteId}`; }
+function enabledKey(siteId: string) { return `liteTimeline:${siteId}`; }
 export function readSettings(raw: Record<string, unknown>, siteId: string): ResolvedSettings {
   const get = (field: Parameters<typeof timelineSettingKey>[1]) => raw[timelineSettingKey(siteId, field)];
   const style = get('Style') ?? raw.liteStyle;

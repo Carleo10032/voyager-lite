@@ -14,7 +14,6 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     switch(type){
       case 'gv.starred.add': return {ok:true,added:await store.add(payload)};
       case 'gv.starred.remove': return {ok:true,removed:await store.remove(payload.conversationId,payload.turnId)};
-      case 'gv.starred.backfillTexts': await store.backfill(payload.conversationId,payload.entries); return {ok:true};
       case 'gv.starred.getForConversation': return {ok:true,messages:await store.getForConversation(payload.conversationId)};
       default: throw Error('Unsupported operation');
     }

@@ -16,7 +16,7 @@
  */
 import { hashString } from '@/core/utils/hash';
 
-export const TURN_ID_ATTR = 'data-gv-turn-id';
+const TURN_ID_ATTR = 'data-gv-turn-id';
 /**
  * Exact alignment of a repeated-prompt run costs (run + 1) x (markers + 1)
  * cells of time and memory; past this, the run is matched greedily.
@@ -72,7 +72,7 @@ interface MountedEntry extends MountedTurn {
  * skipping ids already taken. It resumes each text where it stopped, so a
  * long run of one repeated prompt does not rescan every earlier id.
  */
-export class TurnIds {
+class TurnIds {
   private readonly nextByHash = new Map<string, number>();
 
   constructor(private readonly used = new Set<string>()) {}

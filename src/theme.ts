@@ -5,7 +5,7 @@ export function brandFor(site: Site, dark: boolean) {
   return dark ? site.darkBrandColor : site.brandColor;
 }
 
-export function softBrandFor(site: Site, dark: boolean) {
+function softBrandFor(site: Site, dark: boolean) {
   if(dark) return `color-mix(in srgb, ${site.darkBrandColor} 18%, #202127)`;
   if(site.siteId==='chatgpt') return '#eaf3fd';
   return `color-mix(in srgb, ${site.brandColor} 12%, white)`;

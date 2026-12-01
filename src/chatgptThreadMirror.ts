@@ -133,7 +133,7 @@ function committedFiberOf(row: Element): Dict | null {
   return current && current !== root ? asDict(fiber?.alternate) : fiber;
 }
 
-export function findThreadList(): ThreadList | null {
+function findThreadList(): ThreadList | null {
   const root = activeRoot();
   const row = root?.querySelector(TURN_KEY_SELECTOR);
   if (!row) return null;

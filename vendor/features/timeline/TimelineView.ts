@@ -1,6 +1,5 @@
-/* Modified for Voyager Lite on 2026-11-30. See UPSTREAM.md for provenance and changes. */
+/* Modified for Voyager Lite on 2026-12-01. See UPSTREAM.md for provenance and changes. */
 import { type TimelineStyle } from '@/core/types/common';
-import { applyRTLClass } from '@/core/utils/rtl';
 
 import { TimelineDotLayer } from './TimelineDotLayer';
 import { TimelinePreviewPanel } from './TimelinePreviewPanel';
@@ -417,17 +416,6 @@ export class TimelineView {
       this.styleSwitchRaf = null;
       bar.classList.remove('gv-timeline-switching');
     });
-  }
-
-  /** Reset inline placement when the page direction changes. */
-  applyRTLUpdate(language?: string | null): void {
-    const wasRTL = this.rtl;
-    this.rtl = applyRTLClass(language);
-    if (wasRTL !== this.rtl) {
-      if (this.ui.timelineBar) this.ui.timelineBar.style.top = '';
-      this.syncRailPlacement();
-      this.previewPanel?.reposition();
-    }
   }
 
   /** Trailing-debounced handler shared by window and visualViewport resize. */

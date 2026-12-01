@@ -6,7 +6,7 @@ export interface TimelineTurnSnapshot {
   readonly markers: TimelineMarker[];
 }
 
-export interface LiveNavigationTarget {
+interface LiveNavigationTarget {
   readonly element: HTMLElement;
   readonly mounted: boolean;
 }
@@ -28,7 +28,7 @@ export interface TimelineTurnSource {
 /** Host facts for one route; the engine owns state, geometry and UI lifetime. */
 export interface TimelineAdapter {
   readonly route: { readonly siteId: string; readonly url: string };
-  readonly mount: { anchor(): HTMLElement; readonly position: 'auto' | 'left' | 'right' };
+  readonly mount: { anchor(): HTMLElement; readonly position: 'left' | 'right' };
   readonly storage: TimelineStoragePolicy;
   readonly turns: TimelineTurnSource;
   viewport(element: HTMLElement): HTMLElement;

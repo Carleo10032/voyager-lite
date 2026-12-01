@@ -1,20 +1,18 @@
-/* Modified for Voyager Lite on 2026-11-30. See UPSTREAM.md for provenance and changes. */
+/* Modified for Voyager Lite on 2026-12-01. See UPSTREAM.md for provenance and changes. */
 import { StarredMessagesService } from '@/features/savedLibrary/StarredMessagesService';
 import type { StarredMessagesData } from '@/features/savedLibrary/starTypes';
 
 import { TimelineHydration } from './TimelineHydration';
-import { TimelineStarText } from './TimelineStarText';
 import type { TimelineStoragePolicy } from './TimelineStoragePolicy';
 import { resolveStarredDisplay } from './starredResolution';
 import type { TimelineMarker } from './types';
 
-/** Conversation-scoped stars and mounted-text enrichment. */
+/** Conversation-scoped stars. */
 export class TimelineState {
   readonly conversationId: string;
   markers: TimelineMarker[] = [];
   readonly markerMap = new Map<string, TimelineMarker>();
   private destroyed = false;
-  private readonly starText: TimelineStarText;
   private starred = new Set<string>();
   private starWrites: Promise<void> = Promise.resolve();
   private readonly starHydration = new TimelineHydration(() => this.isCurrent);
@@ -28,7 +26,6 @@ export class TimelineState {
     readonly policy: TimelineStoragePolicy,
   ) {
     this.conversationId = policy.conversationId;
-    this.starText = new TimelineStarText(policy, () => this.isCurrent);
   }
   private get isCurrent(): boolean {
     return !this.destroyed && this.policy.isCurrent();
@@ -51,7 +48,6 @@ export class TimelineState {
     for (const marker of markers) this.markerMap.set(marker.id, marker);
     this.recomputeStarredDisplay();
     for (const marker of markers) marker.starred = this.isMarkerStarred(marker.id);
-    this.starText.mount(markers);
   }
   private listen(): void {
     if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
@@ -68,7 +64,6 @@ export class TimelineState {
   }
   destroy(): void {
     this.destroyed = true;
-    this.starText.destroy();
     if (this.onChromeStorageChanged)
       chrome.storage.onChanged.removeListener(this.onChromeStorageChanged);
   }
@@ -130,7 +125,6 @@ export class TimelineState {
     if (!this.conversationId) return;
     this.starHydration.snapshot(() => {
       const messages = data.messages[this.conversationId] ?? [];
-      this.starText.accept(messages);
       this.applyStarredIdSet(new Set(messages.map((message) => message.turnId)));
     });
   }
@@ -150,7 +144,6 @@ export class TimelineState {
       if (!this.isCurrent) return;
 
       accept(() => {
-        this.starText.accept(messages);
         this.applyStarredIdSet(new Set(messages.map((message) => message.turnId)));
       });
     } catch (error) {
@@ -167,9 +160,7 @@ export class TimelineState {
 
     const marker = this.markerMap.get(id);
     // A press captures its message before an initial read can yield to a route or DOM change.
-    const summary = marker?.summary;
-    const text = this.starText.capture(marker); // Only an add uses it, decided after the queue.
-    const conversationTitle = this.policy.getConversationTitle(this.markers);
+    const summary = marker?.summary ?? '';
 
     // Each press reads the Library state after the preceding write and authoritative repaint.
     const operation = this.starWrites.then(async () => {
@@ -191,7 +182,13 @@ export class TimelineState {
           if (!marker) return;
           if (!this.isCurrent || !this.policy.canEdit(marker, id) || !this.starHydration.ready)
             return;
-          await this.starText.add(id, summary ?? '', text, conversationTitle);
+          await StarredMessagesService.addStarredMessage({
+            turnId: id,
+            content: summary,
+            conversationId: this.policy.conversationId,
+            conversationUrl: this.policy.url,
+            starredAt: Date.now(),
+          });
         }
       } catch (error) {
         if (this.isCurrent) console.warn('[Timeline] Failed to change starred message:', error);

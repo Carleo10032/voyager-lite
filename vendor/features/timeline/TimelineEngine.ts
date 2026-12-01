@@ -1,7 +1,7 @@
-/* Modified for Voyager Lite on 2026-11-30. See UPSTREAM.md for provenance and changes. */
-import { StorageKeys } from '@/core/types/common';
+/* Modified for Voyager Lite on 2026-12-01. See UPSTREAM.md for provenance and changes. */
+import { type TimelineStyle, isTimelineStyle } from '@/core/types/common';
 import { applyRTLClass } from '@/core/utils/rtl';
-import { getTranslationSync, initI18n, onCachedLanguageChange } from '@/utils/i18n';
+import { getTranslationSync } from '@/utils/i18n';
 
 import type { TimelineAdapter } from './TimelineAdapter';
 import { displayTurnSummary } from './adapters/catalog/turnHash';
@@ -10,13 +10,12 @@ import { TimelineNavigation } from './TimelineNavigation';
 import { TimelineState } from './TimelineState';
 import { TimelineTooltip } from './TimelineTooltip';
 import { TimelineView } from './TimelineView';
-import {
-  type TimelineSettingField,
-  type TimelineSettings,
-  readTimelineSettings,
-  timelineSettingKey,
-} from './timelineSettings';
-import type { ExtGlobal, SyncSettingsListener } from './types';
+import { type TimelineSide, isTimelineSide } from './timelineSettings';
+
+interface AppliedTimelineSettings {
+  readonly style: TimelineStyle;
+  readonly side: TimelineSide;
+}
 
 /** Composes one conversation's DOM observation, state, navigation and timeline surfaces. */
 export class TimelineEngine {
@@ -24,9 +23,6 @@ export class TimelineEngine {
   private destroyed = false;
   private mutationObserver: MutationObserver | null = null;
   private intersectionObserver: IntersectionObserver | null = null;
-  private onSyncSettingsChanged: SyncSettingsListener | null = null;
-  /** Sync fields that control rail behaviour. */
-  private static readonly SETTING_KNOBS: readonly TimelineSettingField[] = ['Style', 'Side'];
   private readonly state: TimelineState;
   private readonly navigation: TimelineNavigation;
   private readonly view: TimelineView;
@@ -37,12 +33,8 @@ export class TimelineEngine {
   private recalcDeadlineTimer: number | null = null;
   private recalcFastPending = false;
   private lastObservedTurnCount: number | null = null;
-  private pluginSettings: Record<string, unknown> | null = null;
-  /** The site's timeline sync values, as last read or changed. */
-  private storedSettings: Record<string, unknown> = {};
   /** The settings the rail shows; later changes apply only the knobs that differ. */
-  private applied: TimelineSettings | null = null;
-  private readonly unsubscribeLanguage: () => void;
+  private applied: AppliedTimelineSettings | null = null;
   // A scope aborts before awaiting pending startup, so old teardown cannot touch a newly mounted rail.
   constructor(
     private readonly adapter: TimelineAdapter,
@@ -64,9 +56,8 @@ export class TimelineEngine {
       onStyleChange: () => this.tooltip?.hide(true),
       onResize: () => this.tooltip?.refreshCurrent(),
       getMountAnchor: () => adapter.mount.anchor(),
-      position: adapter.mount.position === 'auto' ? undefined : adapter.mount.position,
+      position: adapter.mount.position,
     });
-    this.unsubscribeLanguage = onCachedLanguageChange(() => this.recalculateAndRenderMarkers());
     ownerSignal?.addEventListener('abort', this.onOwnerAbort, { once: true });
     if (ownerSignal?.aborted) this.destroy();
   }
@@ -74,32 +65,19 @@ export class TimelineEngine {
   handleHash = (): void => {
     this.navigation.handleStarredMessageNavigation();
   };
-  private settingKey(field: TimelineSettingField): string {
-    return timelineSettingKey(this.adapter.route.siteId, field);
-  }
-  private resolveSettings(): TimelineSettings {
-    return readTimelineSettings({
-      siteId: this.adapter.route.siteId,
-      pluginSettings: this.pluginSettings,
-      stored: this.storedSettings,
-    });
-  }
-  /** Plugin settings of a catalog rail; Gemini reads only its sync keys. */
   updateSettings(settings: Record<string, unknown>): void {
     if (this.destroyed) return;
-    this.pluginSettings = settings;
-    this.applyChangedSettings();
-  }
-  private applyChangedSettings(): void {
-    const next = this.resolveSettings();
+    const next: AppliedTimelineSettings = {
+      style: isTimelineStyle(settings.timelineStyle) ? settings.timelineStyle : 'dots',
+      side: isTimelineSide(settings.timelineSide) ? settings.timelineSide : 'right',
+    };
     const previous = this.applied;
     this.applied = next;
-    const changed = (knob: keyof TimelineSettings) => !previous || previous[knob] !== next[knob];
-    if (changed('style')) {
+    if (!previous || previous.style !== next.style) {
       this.view.timelineStyle = next.style;
       this.view.applyTimelineStyle();
     }
-    if (changed('side')) {
+    if (!previous || previous.side !== next.side) {
       this.view.setRailPosition(next.side);
     }
   }
@@ -176,9 +154,7 @@ export class TimelineEngine {
     if (this.destroyed) return;
     this.destroyed = true;
     this.lifetime.abort();
-    this.unsubscribeLanguage();
     this.ownerSignal?.removeEventListener('abort', this.onOwnerAbort);
-    this.unregisterSyncSettingsListener();
     this.mutationObserver?.disconnect();
     this.intersectionObserver?.disconnect();
     this.clearRecalcTimers();
@@ -192,10 +168,9 @@ export class TimelineEngine {
   }
   async init(): Promise<void> {
     if (this.destroyed) return;
-    await initI18n();
-    if (this.destroyed) return;
     const ok = await this.findCriticalElements();
     if (!ok || this.destroyed) return;
+    this.view.rtl = applyRTLClass();
     this.mountUI();
     this.setupObservers();
     await this.state.init();
@@ -205,95 +180,12 @@ export class TimelineEngine {
     // Handle URL hash for starred message navigation
     this.navigation.handleStarredMessageNavigation();
     if (this.destroyed) return;
-    try {
-      const g = globalThis as ExtGlobal;
-      const defaults = {
-        [this.settingKey('Style')]: 'dots',
-        [this.settingKey('Side')]: 'right',
-        [StorageKeys.LANGUAGE]: null,
-      };
-
-      let res: Record<string, unknown> | null = null;
-      if (g.chrome?.storage?.sync?.get) {
-        res = await new Promise((resolve) => {
-          g.chrome!.storage!.sync!.get(
-            defaults as Record<string, unknown>,
-            (items: Record<string, unknown>) => {
-              if (g.chrome?.runtime?.lastError) {
-                console.error(
-                  `[Timeline] chrome.storage.get failed: ${g.chrome.runtime.lastError.message}`,
-                );
-                resolve(null);
-              } else {
-                resolve(items);
-              }
-            },
-          );
-        });
-      }
-      if (this.destroyed) return;
-
-      this.storedSettings = res ?? {};
-      const settings = this.resolveSettings();
-      this.applied = settings;
-      this.view.timelineStyle = settings.style;
-      this.view.applyTimelineStyle();
-      this.view.rtl = applyRTLClass(res?.[StorageKeys.LANGUAGE] as string | null | undefined);
-      this.view.setRailPosition(settings.side);
-      this.view.previewPanel?.reposition();
-
-      // listen for changes from popup and update mode live
-      this.registerSyncSettingsListener();
-    } catch (err) {
-      console.error('[Timeline] Init storage error:', err);
-    }
-  }
-
-  /**
-   * Listen for sync-storage changes from the popup and update settings live.
-   * The listener is kept as a class field so destroy() can remove it — a new
-   * TimelineEngine is created on every SPA navigation and leaked listeners
-   * would otherwise accumulate and retain detached DOM.
-   */
-  private registerSyncSettingsListener(): void {
-    if (this.destroyed || this.onSyncSettingsChanged) return;
-    try {
-      const g = globalThis as ExtGlobal;
-      const onChanged = g.chrome?.storage?.onChanged;
-      if (!onChanged) return;
-      this.onSyncSettingsChanged = (
-        changes: Record<string, { newValue: unknown }>,
-        area: string,
-      ) => {
-        if (area !== 'sync') return;
-        const knobs = TimelineEngine.SETTING_KNOBS.filter(
-          (field) => changes?.[this.settingKey(field)],
-        );
-        if (knobs.length > 0) {
-          const updated = { ...this.storedSettings };
-          for (const field of knobs)
-            updated[this.settingKey(field)] = changes[this.settingKey(field)].newValue;
-          this.storedSettings = updated;
-          this.applyChangedSettings();
-        }
-        if (changes?.[StorageKeys.LANGUAGE]) {
-          const newLang = changes[StorageKeys.LANGUAGE].newValue as string | null | undefined;
-          this.view.applyRTLUpdate(newLang);
-        }
-      };
-      onChanged.addListener(this.onSyncSettingsChanged);
-    } catch {
-      this.onSyncSettingsChanged = null;
-    }
-  }
-
-  private unregisterSyncSettingsListener(): void {
-    if (!this.onSyncSettingsChanged) return;
-    try {
-      const g = globalThis as ExtGlobal;
-      g.chrome?.storage?.onChanged?.removeListener?.(this.onSyncSettingsChanged);
-    } catch {}
-    this.onSyncSettingsChanged = null;
+    const settings = this.applied ?? { style: 'dots' as const, side: 'right' as const };
+    this.applied = settings;
+    this.view.timelineStyle = settings.style;
+    this.view.applyTimelineStyle();
+    this.view.setRailPosition(settings.side);
+    this.view.previewPanel?.reposition();
   }
 
   private updateIntersectionObserverTargetsFromMarkers(): void {

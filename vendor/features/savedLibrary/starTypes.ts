@@ -1,3 +1,4 @@
+/* Modified for Voyager Lite on 2026-12-01. See UPSTREAM.md for provenance and changes. */
 /**
  * Types for starred message history
  */
@@ -7,15 +8,10 @@ export interface StarredMessage {
   turnId: string;
   /** Content preview of the message */
   content: string;
-  text?: string;
   /** Conversation ID (computed hash) */
   conversationId: string;
   /** Conversation URL */
   conversationUrl: string;
-  /** Conversation title (optional) */
-  conversationTitle?: string;
-  /** Opaque account context captured when available */
-  account?: string;
   /** Timestamp when the message was starred */
   starredAt: number;
 }
@@ -23,14 +19,4 @@ export interface StarredMessage {
 export interface StarredMessagesData {
   /** Map of conversationId -> array of starred messages */
   messages: Record<string, StarredMessage[]>;
-}
-
-export interface StarTombstone {
-  conversationId: string;
-  turnId: string;
-  conversationUrl: string;
-  starredAt: number;
-  deletedAt: number;
-  movedTo?: string;
-  account?: string;
 }

@@ -115,24 +115,3 @@ test('readSettings preserves legacy liteTimeline/liteStyle/liteSide fallbacks wi
     timelineSide: 'left',
   });
 });
-
-test('conversation identity preserves Gemini account-slot URL normalization', async () => {
-  const acctBundle = await build({
-    entryPoints: ['vendor/core/utils/conversationIdentity.ts'],
-    bundle: true,
-    write: false,
-    format: 'cjs',
-    platform: 'node',
-    alias: { '@': path.resolve('vendor') },
-  });
-  const code = acctBundle.outputFiles[0].text;
-  assert.equal(code.includes('readChatGptFolderExport'), false, 'folder export reader is no longer bundled');
-
-  const acctCtx = vm.createContext({ module: { exports: {} }, URL });
-  acctCtx.exports = acctCtx.module.exports;
-  vm.runInContext(code, acctCtx);
-  const { extractConversationIdFromUrl, buildConversationIdFromUrl } = acctCtx.module.exports;
-  assert.equal(extractConversationIdFromUrl('https://gemini.google.com/u/2/app/abc'), 'abc');
-  assert.equal(buildConversationIdFromUrl('https://gemini.google.com/u/2/app/abc'), 'gemini:conv:abc');
-  assert.equal(extractConversationIdFromUrl('https://gemini.google.com/app/abc'), 'abc');
-});

@@ -1,5 +1,4 @@
-/* Modified for Voyager Lite on 2026-11-30. See UPSTREAM.md for provenance and changes. */
-import { StorageKeys } from '@/core/types/common';
+/* Modified for Voyager Lite on 2026-12-01. See UPSTREAM.md for provenance and changes. */
 import { GV_RTL_CLASS, detectRTL } from '@/core/utils/rtl';
 import { getTranslationSync } from '@/utils/i18n';
 
@@ -41,9 +40,6 @@ export class TimelinePreviewPanel {
   private onAnchorPointerDown: (() => void) | null = null;
   private onAnchorClick: ((event: MouseEvent) => void) | null = null;
   private anchorWasOpenOnPointerDown: boolean | null = null;
-  private onStorageChanged:
-    | ((changes: Record<string, chrome.storage.StorageChange>, areaName: string) => void)
-    | null = null;
 
   constructor(
     private readonly anchorElement: HTMLElement,
@@ -222,12 +218,6 @@ export class TimelinePreviewPanel {
       this.onAnchorClick = null;
     }
     this.anchorWasOpenOnPointerDown = null;
-    if (this.onStorageChanged) {
-      if (typeof chrome !== 'undefined') {
-        chrome.storage?.onChanged?.removeListener(this.onStorageChanged);
-      }
-      this.onStorageChanged = null;
-    }
     this.panelEl?.remove();
     this.hoverBridgeEl?.remove();
     this.panelEl = null;
@@ -351,29 +341,6 @@ export class TimelinePreviewPanel {
     this.anchorElement.addEventListener('keydown', this.onAnchorKeyDown);
     this.anchorElement.addEventListener('pointerdown', this.onAnchorPointerDown);
     this.anchorElement.addEventListener('click', this.onAnchorClick);
-
-    // Re-render translated text on language change
-    this.onStorageChanged = (changes, areaName) => {
-      if ((areaName === 'sync' || areaName === 'local') && changes[StorageKeys.LANGUAGE]) {
-        this.updateTranslatedText();
-      }
-    };
-    if (typeof chrome !== 'undefined') {
-      chrome.storage?.onChanged?.addListener(this.onStorageChanged);
-    }
-  }
-
-  private updateTranslatedText(): void {
-    this.applyDirection();
-    if (this._isCompactMode) {
-      this.anchorElement.setAttribute(
-        'aria-label',
-        getTranslationSync('timelineCompactOpenPreview'),
-      );
-    }
-    if (this._isOpen) {
-      this.renderList();
-    }
   }
 
   private scheduleCompactClose(): void {

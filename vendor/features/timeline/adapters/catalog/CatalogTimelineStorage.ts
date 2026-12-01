@@ -1,4 +1,4 @@
-/* Modified for Voyager Lite on 2026-11-30. See UPSTREAM.md for provenance and changes. */
+/* Modified for Voyager Lite on 2026-12-01. See UPSTREAM.md for provenance and changes. */
 import type { TimelineStoragePolicy } from '../../TimelineStoragePolicy';
 import { CatalogTurnOwnership } from './CatalogTurnOwnership';
 import type { CatalogTimelineConfig } from './config';
@@ -17,21 +17,8 @@ export function createCatalogTimelineStoragePolicy(
     url,
     resolveMountedTurnId: extractTurnHash,
     resolveStoredTurnId: extractTurnHash,
-    getStoredTurnIdAliases: (id) => [id],
     canEdit: (marker) => !!conversationId && !!marker && ownership.canStar(marker.element),
     // Hosts change their URL and thread DOM separately; neither old turns nor pending work may write into the next route.
     isCurrent: () => buildConversationId(config) === routeId && location.href.split('#')[0] === url,
-    getConversationTitle: (markers) => {
-      const title = document.title
-        .replace(
-          new RegExp(
-            `\\s*[|-]\\s*${config.siteLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*$`,
-            'i',
-          ),
-          '',
-        )
-        .trim();
-      return title || markers[0]?.summary.slice(0, 50) || `${config.siteLabel} conversation`;
-    },
   };
 }
