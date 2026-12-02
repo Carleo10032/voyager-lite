@@ -9,7 +9,7 @@ import type { TimelineMarker } from './types';
 
 /** Conversation-scoped stars. */
 export class TimelineState {
-  readonly conversationId: string;
+  conversationId: string;
   markers: TimelineMarker[] = [];
   readonly markerMap = new Map<string, TimelineMarker>();
   private destroyed = false;
@@ -23,9 +23,17 @@ export class TimelineState {
     | null = null;
   constructor(
     private readonly onChange: () => void,
-    readonly policy: TimelineStoragePolicy,
+    public policy: TimelineStoragePolicy,
   ) {
     this.conversationId = policy.conversationId;
+  }
+  updatePolicy(nextPolicy: TimelineStoragePolicy): void {
+    if (this.destroyed) return;
+    this.policy = nextPolicy;
+    this.conversationId = nextPolicy.conversationId;
+    this.starHydration.invalidate();
+    if (!this.onChromeStorageChanged) this.listen();
+    void this.readStars();
   }
   private get isCurrent(): boolean {
     return !this.destroyed && this.policy.isCurrent();

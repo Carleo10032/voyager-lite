@@ -65,6 +65,20 @@ export class TimelineEngine {
   handleHash = (): void => {
     this.navigation.handleStarredMessageNavigation();
   };
+  hasActiveMarkers(): boolean {
+    return (
+      !this.destroyed &&
+      this.state.markers.length > 0 &&
+      (this.state.markers.some((marker) => marker.element.isConnected) ||
+        this.adapter.turns.count() > 0)
+    );
+  }
+  adoptRoute(url: string): void {
+    if (this.destroyed) return;
+    this.adapter.updateRoute?.(url);
+    this.state.updatePolicy(this.adapter.storage);
+    this.recalculateAndRenderMarkers();
+  }
   updateSettings(settings: Record<string, unknown>): void {
     if (this.destroyed) return;
     const next: AppliedTimelineSettings = {

@@ -78,6 +78,35 @@ test('Gemini strips visually-hidden author prefix ("你说") and duplicate hidde
     ],
   });
   assert.equal(turnSummary(genuine), '你说今天天气怎么样');
+
+  // Case 3: Current Gemini DOM marks visible <p class="query-text-line" aria-hidden="true">
+  // alongside a visually-hidden <h5 class="cdk-visually-hidden"> screen-reader copy.
+  const ariaHiddenLines = domEl('span', {
+    classes: ['user-query-bubble-with-background', 'ng-star-inserted'],
+    children: [
+      domEl('span', {
+        classes: ['horizontal-container', 'ng-star-inserted'],
+        children: [
+          domEl('div', {
+            classes: ['query-text', 'gds-body-l'],
+            children: [
+              domEl('h5', {
+                classes: ['cdk-visually-hidden', 'screen-reader-user-query-label'],
+                children: [textNode('你说 分别可以怎么命名？')],
+              }),
+              domEl('p', {
+                classes: ['query-text-line', 'ng-star-inserted'],
+                attrs: { 'aria-hidden': 'true' },
+                children: [domEl('span', { classes: ['ng-star-inserted'], children: [textNode('分别可以怎么命名？')] })],
+              }),
+            ],
+          }),
+        ],
+      }),
+    ],
+  });
+  assert.equal(turnSummary(ariaHiddenLines), '分别可以怎么命名？');
+  assert.equal(userTurnSummary(ariaHiddenLines), '分别可以怎么命名？');
 });
 
 test('attachment-only turns show a file name or a fallback without changing text messages', () => {
@@ -95,6 +124,7 @@ test('Gemini displays the full filename while preserving the original summary', 
   const displaySummary = userTurnDisplayOverride('gemini', element);
   assert.equal(summary, '记录');
   assert.equal(displayTurnSummary({ summary, displaySummary }, '[Attachment]'), '记录.xlsx');
+  assert.equal(displayTurnSummary({ summary: '【附件】', attachmentPlaceholder: true, displaySummary: '课件.pptx' }, '[Attachment]'), '课件.pptx');
 });
 
 test('Claude attachment-only messages show a filename or a localized placeholder', () => {

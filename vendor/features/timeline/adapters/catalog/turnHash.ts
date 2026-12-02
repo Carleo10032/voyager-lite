@@ -14,6 +14,7 @@ const EXCLUDED_TEXT_TAGS = new Set([
   'INPUT',
   'SVG',
   'MODEL-THOUGHTS',
+  'MAT-ICON',
 ]);
 const BLOCK_TEXT_TAGS = new Set([
   'ADDRESS',
@@ -34,11 +35,18 @@ const BLOCK_TEXT_TAGS = new Set([
   'TR',
 ]);
 
-function isExcludedTextNode(node: Element): boolean {
+function isExcludedTextNode(node: Element, includeAriaHidden = false): boolean {
   if (EXCLUDED_TEXT_TAGS.has(node.tagName)) return true;
   if (node.getAttribute('role') === 'button') return true;
-  if (node.hasAttribute?.('hidden') || node.getAttribute('aria-hidden') === 'true') return true;
+  if (node.hasAttribute?.('hidden')) return true;
   const classList = node.classList ? Array.from(node.classList) : [];
+  if (
+    !includeAriaHidden &&
+    node.getAttribute('aria-hidden') === 'true' &&
+    !classList.includes('query-text-line')
+  ) {
+    return true;
+  }
   if (
     classList.some((name) => {
       const lower = name.toLowerCase();
@@ -83,10 +91,10 @@ function pickVisibleTextRoot(element: Element): Element {
   return visible ?? element;
 }
 
-function cleanTextWithLatexSource(node: Node, isRoot = true): string {
+function cleanTextWithLatexSource(node: Node, isRoot = true, includeAriaHidden = false): string {
   if (node.nodeType === 3) return node.nodeValue ?? '';
   if (!(node instanceof Element)) return node.textContent ?? '';
-  if (!isRoot && isExcludedTextNode(node)) return '';
+  if (!isRoot && isExcludedTextNode(node, includeAriaHidden)) return '';
   const original = node.getAttribute(USER_LATEX_ORIGINAL_ATTRIBUTE);
   if (original !== null && hasUserLatexRendering(node)) return original;
   if (!node.childNodes || node.childNodes.length === 0) {
@@ -96,7 +104,7 @@ function cleanTextWithLatexSource(node: Node, isRoot = true): string {
   let text = pad;
   for (const child of Array.from(node.childNodes)) {
     if (child.nodeType === 8 || child.nodeType === 7) continue;
-    text += cleanTextWithLatexSource(child, false);
+    text += cleanTextWithLatexSource(child, false, includeAriaHidden);
   }
   return text + pad;
 }
@@ -105,8 +113,12 @@ function cleanTextWithLatexSource(node: Node, isRoot = true): string {
 export function turnSummary(element: Element): string {
   // Rendered user LaTeX reads as its source, so rendering never changes a turn's id or star.
   // Strip host screen-reader labels (e.g. Gemini "你说", Grok "你") and hidden duplicate copies.
+  // Gemini renders visible prompt lines as `<p class="query-text-line" aria-hidden="true">`
+  // alongside a visually-hidden `<h5 class="cdk-visually-hidden">` screen-reader copy.
   const content = pickVisibleTextRoot(element);
-  return cleanTextWithLatexSource(content, true).replace(/\s+/g, ' ').trim();
+  const primary = cleanTextWithLatexSource(content, true, false).replace(/\s+/g, ' ').trim();
+  if (primary) return primary;
+  return cleanTextWithLatexSource(content, true, true).replace(/\s+/g, ' ').trim();
 }
 
 /** Keep attachment-only user turns visible without changing assistant summaries. */
@@ -152,7 +164,7 @@ export function displayTurnSummary(
   marker: { summary: string; attachmentPlaceholder?: boolean; displaySummary?: string },
   attachmentLabel: string,
 ): string {
-  return marker.attachmentPlaceholder ? attachmentLabel : marker.displaySummary ?? marker.summary;
+  return marker.displaySummary ?? (marker.attachmentPlaceholder ? attachmentLabel : marker.summary);
 }
 
 /**

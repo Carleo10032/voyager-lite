@@ -15,13 +15,13 @@ import { renderedCheck, togglesVisibility } from './turnVisibility';
 
 /** Site selectors and virtualized DOM identity; every visual surface belongs to the shared engine. */
 export class CatalogTimelineAdapter implements TimelineAdapter {
-  readonly route: { siteId: string; url: string };
+  route: { siteId: string; url: string };
   readonly mount: { anchor: () => HTMLElement; position: 'left' | 'right' };
-  readonly storage;
+  storage: ReturnType<typeof createCatalogTimelineStoragePolicy>;
   readonly turns: CatalogTimelineTurnSource;
   constructor(
-    config: CatalogTimelineConfig,
-    ownership: CatalogTurnOwnership,
+    private readonly config: CatalogTimelineConfig,
+    private readonly ownership: CatalogTurnOwnership,
   ) {
     this.route = { siteId: config.siteId, url: location.href.split('#')[0] };
     this.mount = {
@@ -33,6 +33,11 @@ export class CatalogTimelineAdapter implements TimelineAdapter {
     };
     this.storage = createCatalogTimelineStoragePolicy(config, ownership, this.route.url);
     this.turns = new CatalogTimelineTurnSource(config, ownership);
+  }
+  updateRoute(url: string): void {
+    const normalized = url.split('#')[0];
+    this.route = { siteId: this.config.siteId, url: normalized };
+    this.storage = createCatalogTimelineStoragePolicy(this.config, this.ownership, normalized);
   }
   viewport(element: HTMLElement): HTMLElement {
     return this.turns.viewport(element);

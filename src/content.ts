@@ -62,7 +62,13 @@ async function main() {
     const pluginSettings={timelineStyle:settings.timelineStyle,timelineSide:settings.timelineSide};
     if (!timeline) {
       controller = new AbortController();
-      timeline = runRouteTimeline({signal:controller.signal, followHash:true, routeKey, isAlive:()=>{
+      timeline = runRouteTimeline({signal:controller.signal, followHash:true, routeKey, adoptRoute:(previousUrl,nextUrl,engine)=>{
+        if (starConversationId(config, previousUrl) !== null) return false;
+        if (starConversationId(config, nextUrl) === null) return false;
+        if (!engine.hasActiveMarkers()) return false;
+        engine.adoptRoute(nextUrl);
+        return true;
+      }, isAlive:()=>{
         try { return !!chrome.runtime.id && !!chrome.runtime.getURL(''); } catch { return false; }
       }, createEngine:()=>{
         const current=readSettings(stored,site.siteId);

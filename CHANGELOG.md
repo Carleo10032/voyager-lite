@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.5.0 — 2026-12-02
+
+- Fix Gemini timeline markers showing `【附件】` for every text message: Gemini now marks visible `<p class="query-text-line" aria-hidden="true">` lines with `aria-hidden="true"` alongside a visually-hidden `<h5 class="cdk-visually-hidden">` screen-reader copy; preserve `.query-text-line` (and fall back to visible `aria-hidden` text when primary extraction is empty, while still excluding `mat-icon`, `svg`, `button`, and visually-hidden labels) and prefer `displaySummary` over the generic attachment placeholder for Gemini attachment-only turns.
+- Fix the first timeline node flashing once when creating a new conversation on Grok (and prevent the same draft-to-conversation teardown flash on ChatGPT, Claude, and Gemini): adopt the newly assigned conversation route in-place (`runRouteTimeline` `adoptRoute` + `TimelineEngine.adoptRoute` + `TimelineState.updatePolicy`) whenever a new-chat route with mounted turn(s) promotes to a conversation ID URL, and ignore Grok's `?rid=` query parameter in `CatalogTimelineStorage.isCurrent`.
+- Strip remaining dead i18n, storage listener, and star sync/backfill code.
+
 ## 3.4.1 — 2026-11-30
 
 - Replace the binary popup dark-mode button with a three-way theme selector (`浅色` / `深色` / `跟随设备`, defaulting to `跟随设备`) that follows system `prefers-color-scheme` changes live when set to device mode.

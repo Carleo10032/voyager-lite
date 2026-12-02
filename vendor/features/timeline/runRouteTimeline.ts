@@ -18,6 +18,8 @@ export interface RouteTimelineOptions {
   readonly followHash?: boolean;
   /** Normalizes `location.href` into the identity that owns one TimelineEngine instance. */
   routeKey?(href: string): string;
+  /** Keep the live engine across a draft-to-conversation URL promotion instead of rebuilding the rail. */
+  adoptRoute?(previousUrl: string, nextUrl: string, engine: TimelineEngine): boolean;
   /** False when the owning extension instance has been reloaded or removed. */
   readonly isAlive?: () => boolean;
 }
@@ -92,6 +94,9 @@ export function runRouteTimeline(options: RouteTimelineOptions): RouteTimeline {
     clearSettleTimer();
     if (!isConversation(href)) {
       destroyEngine();
+      return;
+    }
+    if (engine && options.adoptRoute?.(previousUrl, href, engine)) {
       return;
     }
     const settleMs = options.settleMs ?? 0;
