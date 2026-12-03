@@ -51,6 +51,7 @@ export class TimelineEngine {
     });
     this.view = new TimelineView(this.state, {
       getViewport: () => this.navigation.viewport,
+      getPaneBounds: () => adapter.paneBounds?.(this.navigation.viewport) ?? null,
       getActiveId: () => this.navigation.activeTurnId,
       navigate: (id) => this.navigation.navigateToMarker(id),
       onStyleChange: () => this.tooltip?.hide(true),

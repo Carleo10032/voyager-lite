@@ -42,6 +42,22 @@ export class CatalogTimelineAdapter implements TimelineAdapter {
   viewport(element: HTMLElement): HTMLElement {
     return this.turns.viewport(element);
   }
+  paneBounds(viewport?: HTMLElement | null): HTMLElement | null {
+    const selector = this.config.paneBoundsSelector;
+    if (!selector) return null;
+    try {
+      if (viewport && typeof viewport.closest === 'function') {
+        const ancestor = viewport.closest<HTMLElement>(selector);
+        if (ancestor?.isConnected) return ancestor;
+      }
+      if (typeof document.querySelector === 'function') {
+        return document.querySelector<HTMLElement>(selector);
+      }
+    } catch {
+      /* ignore invalid selector in test environments */
+    }
+    return null;
+  }
 }
 
 const THREAD_ANCHOR_ATTR = 'data-gv-thread-anchor';

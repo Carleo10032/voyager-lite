@@ -5,6 +5,7 @@ export interface CatalogTimelineConfig {
   readonly assistantTurnSelector?: string;
   readonly conversationIdPattern?: string;
   readonly scrollContainerSelector?: string;
+  readonly paneBoundsSelector?: string;
   readonly activePageSelector?: string;
   readonly mountAnchorSelector?: string;
   readonly threadMirror?: boolean;

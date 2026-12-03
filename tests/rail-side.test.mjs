@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
+import fs from 'node:fs/promises';
 import vm from 'node:vm';
 import path from 'node:path';
+import { chromium } from 'playwright';
 
 const inlineCssPlugin = {
   name: 'inline-css',
@@ -29,7 +31,7 @@ const bundle = await build({
   plugins: [inlineCssPlugin],
 });
 
-function createEnv({ innerWidth = 1440, innerHeight = 900, afterWidth = '10px', barRect, dotRect } = {}) {
+function createEnv({ innerWidth = 1440, innerHeight = 900, afterWidth = '10px', barRect, dotRect, cssAnchorSupport = false } = {}) {
   class MiniClassList {
     constructor(el) { this.el = el; this.set = new Set(); }
     add(...names) { names.forEach(n => this.set.add(n)); }
@@ -188,6 +190,7 @@ function createEnv({ innerWidth = 1440, innerHeight = 900, afterWidth = '10px', 
     requestAnimationFrame: fn => { fn(); return 1; },
     cancelAnimationFrame() {},
     getComputedStyle,
+    ...(cssAnchorSupport ? { CSS: { supports: () => true } } : {}),
     navigator: { language: 'zh-CN' },
     chrome: { runtime: { id: 'test' }, storage: { onChanged: { addListener() {}, removeListener() {} } } },
   };
@@ -339,12 +342,25 @@ test('TimelineView places left rail 15px inside chat scroller, tracks sidebar re
   view.syncRailPlacement();
   assert.equal(bar.style.left, '87px', 'collapsing zero-height container with left=0 must not snap left rail into host sidebar');
 
-  // Switch back to right side: clears inline left/right and stops observing scroller.
+  // Switch back to right side: clears inline left/right when no right panel is open and keeps observing scroller.
+  scroller._rect = { left: 72, right: 1440, top: 0, bottom: 900, width: 1368, height: 900 };
   view.setRailPosition('right');
   assert.equal(bar.style.left, '');
   assert.equal(bar.style.right, '');
   assert.equal(bar.classList.contains('gv-timeline-ruler-inward-right'), false);
-  assert.equal(boundsObserver.targets.size, 0);
+  assert.equal(boundsObserver.targets.has(scroller), true);
+
+  // When a right-side panel opens (e.g. Canvas / Artifacts / Sources), right rail tracks scroller.right cleanly.
+  scroller._rect = { left: 72, right: 860, top: 0, bottom: 900, width: 788, height: 900 };
+  boundsObserver.trigger();
+  assert.equal(bar.style.left, 'auto');
+  assert.equal(bar.style.right, `${1440 - 860 + 15}px`);
+
+  // Closing the right panel returns right rail to CSS default right: 15px.
+  scroller._rect = { left: 72, right: 1440, top: 0, bottom: 900, width: 1368, height: 900 };
+  boundsObserver.trigger();
+  assert.equal(bar.style.left, '');
+  assert.equal(bar.style.right, '');
   view.destroy();
 
   // A freshly rebuilt TimelineView (e.g. after deleting a Gemini chat and routing to /app) inherits lastKnownChatLeft instead of flashing at 15px.
@@ -364,4 +380,269 @@ test('TimelineView places left rail 15px inside chat scroller, tracks sidebar re
   rebuilt.mount();
   assert.equal(rebuilt.ui.timelineBar.style.left, '87px', 'rebuilt left rail inherits lastKnownChatLeft across route transitions');
   rebuilt.destroy();
+});
+
+test('TimelineView uses CSS Anchor Positioning when supported, cleans up anchors, and falls back on collapsed or blocked anchors', () => {
+  let scrollerRect = { left: 288, right: 900, top: 0, bottom: 900, width: 612, height: 900 };
+  let anchorResolves = true;
+  const env = createEnv({
+    cssAnchorSupport: true,
+    barRect(bar) {
+      if (anchorResolves && bar.style.getPropertyValue('position-anchor') === '--gv-timeline-bounds') {
+        if (bar.dataset.gvPosition === 'left') {
+          const left = scrollerRect.left + 15;
+          return { left, right: left + 24, top: 60, bottom: 600, width: 24, height: 540 };
+        }
+        const right = scrollerRect.right - 15;
+        return { left: right - 24, right, top: 60, bottom: 600, width: 24, height: 540 };
+      }
+      // Simulate blocked anchor resolving to fallback var instead of anchor()
+      const fb = parseFloat(bar.style.getPropertyValue('--gv-rail-fallback-left') || '0');
+      const left = fb + 15;
+      return { left, right: left + 24, top: 60, bottom: 600, width: 24, height: 540 };
+    },
+  });
+  const scroller = env.document.createElement('div');
+  scroller.style.overflowY = 'scroll';
+  scroller.style.setProperty('anchor-name', '--host-existing');
+  scroller.getBoundingClientRect = () => scrollerRect;
+  env.document.body.appendChild(scroller);
+
+  const state = { markers: [{ id: 'm1', element: scroller, summary: 'hello', baseN: 0.5, starred: false }], toggleStar() {} };
+  const view = new env.TimelineView(state, {
+    mountAnchor: env.document.body,
+    position: 'left',
+    getViewport: () => scroller,
+    getActiveId: () => 'm1',
+    navigate() {},
+    onStyleChange() {},
+    onResize() {},
+  });
+  view.mount();
+  const bar = view.ui.timelineBar;
+
+  // Preserves host anchor-name and anchors bar natively on the left.
+  assert.equal(scroller.style.getPropertyValue('anchor-name'), '--host-existing, --gv-timeline-bounds');
+  assert.equal(bar.style.getPropertyValue('position-anchor'), '--gv-timeline-bounds');
+  assert.match(bar.style.left, /anchor\(left,/);
+  assert.equal(bar.style.right, 'auto');
+
+  // Switch to right side: anchors natively to anchor(right, ...).
+  view.setRailPosition('right');
+  assert.equal(bar.style.getPropertyValue('position-anchor'), '--gv-timeline-bounds');
+  assert.equal(bar.style.left, 'auto');
+  assert.match(bar.style.right, /anchor\(right,/);
+
+  // Collapsing container to zero height detaches anchor and keeps last known inset instead of snapping.
+  scrollerRect = { left: 0, right: 1440, top: 0, bottom: 0, width: 1440, height: 0 };
+  view.syncRailPlacement();
+  assert.equal(scroller.style.getPropertyValue('anchor-name'), '--host-existing');
+  assert.equal(bar.style.getPropertyValue('position-anchor'), '');
+  assert.equal(bar.style.right, `${1440 - 900 + 15}px`);
+
+  // Restore valid bounds, then simulate blocked anchor resolution -> falls back to JS coordinates.
+  scrollerRect = { left: 288, right: 900, top: 0, bottom: 900, width: 612, height: 900 };
+  anchorResolves = false;
+  view.setRailPosition('left');
+  assert.equal(bar.style.getPropertyValue('position-anchor'), '');
+  assert.equal(bar.style.left, '303px');
+  assert.equal(scroller.style.getPropertyValue('anchor-name'), '--host-existing');
+
+  // Re-enable anchor and verify destroy() cleans up anchor-name completely.
+  anchorResolves = true;
+  view.syncRailPlacement();
+  assert.equal(scroller.style.getPropertyValue('anchor-name'), '--host-existing, --gv-timeline-bounds');
+  view.destroy();
+  assert.equal(scroller.style.getPropertyValue('anchor-name'), '--host-existing');
+});
+
+test('real Chrome: left & right rails stay frame-locked during animated left sidebar and right panel transitions across all four platforms', { timeout: 90000 }, async () => {
+  const distDir = path.resolve('dist');
+  const [contentJs, tokensCss] = await Promise.all([
+    fs.readFile(path.join(distDir, 'content.js'), 'utf8'),
+    fs.readFile(path.join(distDir, 'tokens.css'), 'utf8'),
+  ]);
+
+  const platforms = [
+    {
+      name: 'Gemini',
+      url: 'https://gemini.google.com/app/rail-stability',
+      scrollerSel: 'infinite-scroller[data-test-id="chat-history-container"]',
+      leftBoundsSel: 'bard-sidenav-content',
+      turn: (t, id) => `<article id="${id}"><user-query><div class="user-query-bubble-with-background">${t}</div></user-query><model-response>回复 ${t}</model-response></article>`,
+      scrollerTag: (body) => `<div class="chat-container"><infinite-scroller id="scroller" data-test-id="chat-history-container">${body}</infinite-scroller></div>`,
+      wrapWorkspace: (inner) => `<bard-sidenav-content class="workspace">${inner}</bard-sidenav-content>`,
+      wrapRoot: (inner) => inner,
+    },
+    {
+      name: 'ChatGPT',
+      url: 'https://chatgpt.com/c/rail-stability',
+      scrollerSel: '[data-app-action-timeline-scroll]',
+      leftBoundsSel: '[data-app-action-timeline-scroll]',
+      turn: (t, id) => `<article data-turn-key="${id}"><div data-message-author-role="user"><div data-user-message-bubble>${t}</div></div><div data-message-author-role="assistant">回复 ${t}</div></article>`,
+      scrollerTag: (body) => `<div id="scroller" data-app-action-timeline-scroll>${body}</div>`,
+      wrapWorkspace: (inner) => `<div class="workspace">${inner}</div>`,
+      wrapRoot: (inner) => `<div data-app-shell-active-page="true">${inner}</div>`,
+    },
+    {
+      name: 'Claude',
+      url: 'https://claude.ai/chat/rail-stability',
+      scrollerSel: '[data-autoscroll-container="true"]',
+      leftBoundsSel: '[data-autoscroll-container="true"]',
+      turn: (t, id) => `<article data-turn-key="${id}"><div data-testid="user-message">${t}</div><div class="font-claude-message">回复 ${t}</div></article>`,
+      scrollerTag: (body) => `<div id="scroller" data-autoscroll-container="true">${body}</div>`,
+      wrapWorkspace: (inner) => `<div class="workspace">${inner}</div>`,
+      wrapRoot: (inner) => inner,
+    },
+    {
+      name: 'Grok',
+      url: 'https://grok.com/c/rail-stability',
+      scrollerSel: '[data-testid="chat-transcript-scroller"]',
+      leftBoundsSel: '[data-testid="chat-transcript-scroller"]',
+      turn: (t, id) => `<article id="response-${id}"><div data-testid="user-message" class="message-bubble"><span data-bubble-text>${t}</span></div><div data-testid="assistant-message" class="message-bubble">回复 ${t}</div></article>`,
+      scrollerTag: (body) => `<div id="scroller" data-testid="chat-transcript-scroller">${body}</div>`,
+      wrapWorkspace: (inner) => `<div class="workspace">${inner}</div>`,
+      wrapRoot: (inner) => `<div id="grok-app-root" style="isolation:isolate;position:relative;z-index:0">${inner}</div>`,
+    },
+  ];
+
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    for (const p of platforms) {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await context.newPage();
+      const body = ['第一条问题', '第二条问题', '第三条问题'].map((t, i) => p.turn(t, `t${i + 1}`)).join('');
+      const pageHtml = `<!doctype html><html><head><meta charset="utf-8"><style>
+        html, body { margin: 0; height: 100%; overflow: hidden; }
+        .shell { display: flex; width: 100vw; height: 100vh; }
+        .left-sidebar { flex: 0 0 auto; width: 288px; transition: width 160ms ease; background: #f3f4f6; }
+        .left-sidebar.collapsed { width: 52px; }
+        .workspace { flex: 1 1 0%; min-width: 0; display: flex; overflow: clip; position: relative; }
+        .workspace.split { display: grid; grid-template-columns: minmax(360px, 1fr) minmax(0, 2fr); gap: 24px; padding-inline: 24px; box-sizing: border-box; }
+        .chat-container { flex: 1 1 0%; min-width: 0; height: 100%; display: flex; }
+        #scroller { display: block; flex: 1 1 0%; min-width: 0; height: 100%; overflow-y: auto; }
+        .right-panel { flex: 0 0 auto; width: 0px; transition: width 160ms ease; background: #eef2ff; overflow: hidden; }
+        .right-panel.open { width: 520px; }
+        .workspace.split .right-panel { width: auto; }
+        article { min-height: 300px; padding: 20px; }
+        user-query, model-response { display: block; }
+      </style></head><body>${p.wrapRoot(`<div class="shell"><aside class="left-sidebar"></aside>${p.wrapWorkspace(`${p.scrollerTag(body)}<aside class="right-panel"></aside>`)}</div>`)}</body></html>`;
+
+      await page.route('https://**/*', (route) => route.fulfill({ contentType: 'text/html', body: pageHtml }));
+      await page.goto(p.url);
+      await page.addStyleTag({ content: tokensCss });
+      await page.evaluate(() => {
+        const syncData = { liteSide: 'left', liteStyle: 'dots', language: 'zh' };
+        const listeners = [];
+        window.__setSync = (patch) => {
+          const changes = {};
+          for (const [k, v] of Object.entries(patch)) {
+            changes[k] = { oldValue: syncData[k], newValue: v };
+            syncData[k] = v;
+          }
+          for (const fn of listeners) fn(changes, 'sync');
+        };
+        globalThis.chrome = {
+          runtime: { id: 'test-ext', lastError: null, onMessage: { addListener() {}, removeListener() {} }, sendMessage(_m, cb) { cb?.({}); return Promise.resolve({}); }, getURL: (u) => `chrome-extension://test-ext/${u ?? ''}` },
+          storage: {
+            sync: { get(_k, cb) { cb?.({ ...syncData }); return Promise.resolve({ ...syncData }); }, set() { return Promise.resolve(); } },
+            local: { get(_k, cb) { cb?.({}); return Promise.resolve({}); }, set() { return Promise.resolve(); } },
+            onChanged: { addListener(fn) { listeners.push(fn); }, removeListener() {} },
+          },
+        };
+      });
+      await page.addScriptTag({ content: contentJs });
+      await page.waitForSelector('.gemini-timeline-bar .timeline-dot');
+
+      const measureMotion = async (side, action) => {
+        await page.evaluate((s) => window.__setSync({ liteSide: s }), side);
+        await page.waitForTimeout(40);
+        return await page.evaluate(async ({ sel, leftSel, side, action }) => {
+          const scroller = document.querySelector(sel);
+          const leftRef = document.querySelector(leftSel) || scroller;
+          const bar = document.querySelector('.gemini-timeline-bar');
+          const leftSidebar = document.querySelector('.left-sidebar');
+          const rightPanel = document.querySelector('.right-panel');
+          const workspace = document.querySelector('.workspace');
+          const chatContainer = document.querySelector('.chat-container');
+          const getTx = (el) => {
+            let tx = 0;
+            for (let n = el; n && n !== document.body; n = n.parentElement) {
+              const m = getComputedStyle(n).transform.match(/^matrix\(([^)]+)\)$/);
+              if (m) tx += Number(m[1].split(',')[4]) || 0;
+            }
+            return tx;
+          };
+          const errors = [];
+          let running = true;
+          const mc = new MessageChannel();
+          mc.port1.onmessage = () => {
+            if (!running) return;
+            const sr = scroller.getBoundingClientRect();
+            const lr = leftRef.getBoundingClientRect();
+            const br = bar.getBoundingClientRect();
+            const sTx = getTx(scroller);
+            const lTx = getTx(leftRef);
+            const err = side === 'left'
+              ? Math.abs((br.left - (lr.left - lTx)) - 15)
+              : Math.abs(((sr.right - sTx) - br.right) - 15);
+            errors.push(err);
+          };
+          const tick = () => {
+            if (!running) return;
+            mc.port2.postMessage(null);
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+          if (action === 'toggle-left') {
+            leftSidebar.classList.add('collapsed');
+            await new Promise((r) => setTimeout(r, 220));
+            leftSidebar.classList.remove('collapsed');
+            await new Promise((r) => setTimeout(r, 220));
+          } else if (action === 'toggle-right') {
+            rightPanel.classList.add('open');
+            await new Promise((r) => setTimeout(r, 220));
+            rightPanel.classList.remove('open');
+            await new Promise((r) => setTimeout(r, 220));
+          } else if (action === 'split-plus-left') {
+            // Simulates Gemini immersives-mode/side-by-side-mode where chat column hits minmax(360px, 1fr),
+            // gets a FLIP translateX animation on open/close, and shifts horizontally when left sidebar toggles.
+            workspace.classList.add('split');
+            if (chatContainer) {
+              chatContainer.animate([{ transform: 'translateX(320px)' }, { transform: 'translateX(0px)' }], { duration: 180, easing: 'ease-out' });
+            }
+            await new Promise((r) => setTimeout(r, 220));
+            leftSidebar.classList.add('collapsed');
+            await new Promise((r) => setTimeout(r, 220));
+            leftSidebar.classList.remove('collapsed');
+            await new Promise((r) => setTimeout(r, 220));
+            workspace.classList.remove('split');
+            if (chatContainer) {
+              chatContainer.animate([{ transform: 'translateX(-274px)' }, { transform: 'translateX(0px)' }], { duration: 180, easing: 'ease-out' });
+            }
+            await new Promise((r) => setTimeout(r, 240));
+          }
+          running = false;
+          const sr = scroller.getBoundingClientRect();
+          const lr = leftRef.getBoundingClientRect();
+          const br = bar.getBoundingClientRect();
+          const finalErr = side === 'left'
+            ? Math.abs((br.left - lr.left) - 15)
+            : Math.abs((sr.right - br.right) - 15);
+          return { frames: errors.length, maxErr: Math.max(...errors, finalErr), finalErr };
+        }, { sel: p.scrollerSel, leftSel: p.leftBoundsSel, side, action });
+      };
+
+      for (const side of ['left', 'right']) {
+        for (const action of ['toggle-left', 'toggle-right', 'split-plus-left']) {
+          const res = await measureMotion(side, action);
+          assert.ok(res.frames > 5, `${p.name} (${side}, ${action}): sampled multiple animation frames`);
+          assert.ok(res.maxErr <= 0.5, `${p.name} (${side}, ${action}): rail drifted by ${res.maxErr}px (expected <= 0.5px)`);
+        }
+      }
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+  }
 });

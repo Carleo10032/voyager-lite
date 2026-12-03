@@ -32,5 +32,6 @@ export interface TimelineAdapter {
   readonly storage: TimelineStoragePolicy;
   readonly turns: TimelineTurnSource;
   viewport(element: HTMLElement): HTMLElement;
+  paneBounds?(viewport?: HTMLElement | null): HTMLElement | null;
   updateRoute?(url: string): void;
 }

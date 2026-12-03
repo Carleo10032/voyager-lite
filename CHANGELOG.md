@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.5.1 — 2026-12-03
+
+- Fix timeline rail wobble and jumps when expanding/collapsing sidebars or right-side panels across Gemini, ChatGPT, Claude, and Grok: anchor `.gemini-timeline-bar` natively via CSS Anchor Positioning (`anchor-name` / `position-anchor` with verified subpixel JS fallback and collapsed-bounds protection) for both left and right rail positions.
+- Anchor Gemini's left rail to the outer `bard-sidenav-content` pane (`paneBoundsSelector`) and guard all four platforms against horizontal FLIP `transform: translateX(...)` animations (such as Gemini's Canvas/Quiz `immersives-mode` open/close transitions) so opening or closing a right panel never pushes or snaps the rail.
+
 ## 3.5.0 — 2026-12-02
 
 - Fix Gemini timeline markers showing `【附件】` for every text message: Gemini now marks visible `<p class="query-text-line" aria-hidden="true">` lines with `aria-hidden="true"` alongside a visually-hidden `<h5 class="cdk-visually-hidden">` screen-reader copy; preserve `.query-text-line` (and fall back to visible `aria-hidden` text when primary extraction is empty, while still excluding `mat-icon`, `svg`, `button`, and visually-hidden labels) and prefer `displaySummary` over the generic attachment placeholder for Gemini attachment-only turns.
