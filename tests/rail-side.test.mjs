@@ -467,10 +467,10 @@ test('real Chrome: left & right rails stay frame-locked during animated left sid
     {
       name: 'Gemini',
       url: 'https://gemini.google.com/app/rail-stability',
-      scrollerSel: 'infinite-scroller[data-test-id="chat-history-container"]',
+      scrollerSel: '[data-chat-scrollport]',
       leftBoundsSel: 'bard-sidenav-content',
-      turn: (t, id) => `<article id="${id}"><user-query><div class="user-query-bubble-with-background">${t}</div></user-query><model-response>回复 ${t}</model-response></article>`,
-      scrollerTag: (body) => `<div class="chat-container"><infinite-scroller id="scroller" data-test-id="chat-history-container">${body}</infinite-scroller></div>`,
+      turn: (t, id) => `<article id="${id}"><div><section data-test-id="user-query"><div data-testid="user-prompt-content">${t}</div></section><section data-test-id="model-response">回复 ${t}</section></div></article>`,
+      scrollerTag: (body) => `<div class="chat-container"><div id="scroller" data-chat-scrollport>${body}</div></div>`,
       wrapWorkspace: (inner) => `<bard-sidenav-content class="workspace">${inner}</bard-sidenav-content>`,
       wrapRoot: (inner) => inner,
     },
@@ -525,7 +525,6 @@ test('real Chrome: left & right rails stay frame-locked during animated left sid
         .right-panel.open { width: 520px; }
         .workspace.split .right-panel { width: auto; }
         article { min-height: 300px; padding: 20px; }
-        user-query, model-response { display: block; }
       </style></head><body>${p.wrapRoot(`<div class="shell"><aside class="left-sidebar"></aside>${p.wrapWorkspace(`${p.scrollerTag(body)}<aside class="right-panel"></aside>`)}</div>`)}</body></html>`;
 
       await page.route('https://**/*', (route) => route.fulfill({ contentType: 'text/html', body: pageHtml }));

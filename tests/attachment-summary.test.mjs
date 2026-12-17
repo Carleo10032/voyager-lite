@@ -34,7 +34,7 @@ test('Gemini strips visually-hidden author prefix ("你说") and duplicate hidde
       const walk = node => {
         for (const c of node.childNodes ?? []) {
           if (c.nodeType !== 1) continue;
-          if (selector.includes('.query-text') && c.classList.includes('query-text')) out.push(c);
+          if (selector.includes('user-prompt-content') && c.getAttribute('data-testid') === 'user-prompt-content') out.push(c);
           if (selector.includes('[data-bubble-text]') && c.hasAttribute('data-bubble-text')) out.push(c);
           walk(c);
         }
@@ -45,21 +45,20 @@ test('Gemini strips visually-hidden author prefix ("你说") and duplicate hidde
     return el;
   }
 
-  // Case 1: Gemini bubble with cdk-visually-hidden "你说", visible .query-text, and a second duplicate/aria-hidden copy.
+  // Case 1: Gemini bubble with cdk-visually-hidden "你说", visible prompt, and a second duplicate/aria-hidden copy.
   const geminiBubble = domEl('div', {
-    classes: ['user-query-bubble-with-background'],
     children: [
       domEl('span', { classes: ['cdk-visually-hidden'], children: [textNode('你说')] }),
       domEl('div', {
-        classes: ['query-text'],
+        attrs: { 'data-testid': 'user-prompt-content' },
         children: [
           domEl('span', { classes: ['cdk-visually-hidden'], children: [textNode('你说')] }),
-          domEl('p', { classes: ['query-text-line'], children: [textNode('帮我写个脚本')] }),
+          domEl('p', { children: [textNode('帮我写个脚本')] }),
           domEl('span', { attrs: { 'aria-hidden': 'true' }, children: [textNode('帮我写个脚本')] }),
         ],
       }),
       domEl('div', {
-        classes: ['query-text'],
+        attrs: { 'data-testid': 'user-prompt-content' },
         children: [domEl('p', { children: [textNode('帮我写个脚本')] })],
       }),
     ],
@@ -68,45 +67,15 @@ test('Gemini strips visually-hidden author prefix ("你说") and duplicate hidde
 
   // Case 2: User genuinely starts their prompt with "你说" — must NOT be stripped!
   const genuine = domEl('div', {
-    classes: ['user-query-bubble-with-background'],
     children: [
       domEl('span', { classes: ['cdk-visually-hidden'], children: [textNode('你说')] }),
       domEl('div', {
-        classes: ['query-text'],
+        attrs: { 'data-testid': 'user-prompt-content' },
         children: [domEl('p', { children: [textNode('你说今天天气怎么样')] })],
       }),
     ],
   });
   assert.equal(turnSummary(genuine), '你说今天天气怎么样');
-
-  // Case 3: Current Gemini DOM marks visible <p class="query-text-line" aria-hidden="true">
-  // alongside a visually-hidden <h5 class="cdk-visually-hidden"> screen-reader copy.
-  const ariaHiddenLines = domEl('span', {
-    classes: ['user-query-bubble-with-background', 'ng-star-inserted'],
-    children: [
-      domEl('span', {
-        classes: ['horizontal-container', 'ng-star-inserted'],
-        children: [
-          domEl('div', {
-            classes: ['query-text', 'gds-body-l'],
-            children: [
-              domEl('h5', {
-                classes: ['cdk-visually-hidden', 'screen-reader-user-query-label'],
-                children: [textNode('你说 分别可以怎么命名？')],
-              }),
-              domEl('p', {
-                classes: ['query-text-line', 'ng-star-inserted'],
-                attrs: { 'aria-hidden': 'true' },
-                children: [domEl('span', { classes: ['ng-star-inserted'], children: [textNode('分别可以怎么命名？')] })],
-              }),
-            ],
-          }),
-        ],
-      }),
-    ],
-  });
-  assert.equal(turnSummary(ariaHiddenLines), '分别可以怎么命名？');
-  assert.equal(userTurnSummary(ariaHiddenLines), '分别可以怎么命名？');
 });
 
 test('attachment-only turns show a file name or a fallback without changing text messages', () => {
@@ -118,8 +87,7 @@ test('attachment-only turns show a file name or a fallback without changing text
 
 test('Gemini displays the full filename while preserving the original summary', () => {
   const element = new Element('记录');
-  element.matches = selector => selector === 'user-query';
-  element.querySelector = selector => selector.includes('uploaded-file') ? { getAttribute: () => '记录.xlsx' } : null;
+  element.querySelector = selector => selector.includes('button[aria-label]') ? { getAttribute: () => '记录.xlsx' } : null;
   const summary = userTurnSummary(element);
   const displaySummary = userTurnDisplayOverride('gemini', element);
   assert.equal(summary, '记录');

@@ -64,14 +64,6 @@ const THREAD_ANCHOR_ATTR = 'data-gv-thread-anchor';
 const THREAD_ANCHOR_LAYER_ATTR = 'data-gv-thread-anchor-layer';
 const THREAD_ANCHOR_SELECTOR = `div[${THREAD_ANCHOR_ATTR}]`;
 
-function isPendingTurn(siteId: string, element: HTMLElement): boolean {
-  return (
-    siteId === 'gemini' &&
-    typeof element.closest === 'function' &&
-    !!element.closest('pending-request')
-  );
-}
-
 class CatalogTimelineTurnSource implements TimelineTurnSource {
   get root(): HTMLElement | null {
     return document.body;
@@ -222,8 +214,7 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
     ) {
       return;
     }
-    const updateHost = button.closest('.update-button');
-    if (!updateHost || updateHost.classList?.contains('gem-button-disabled')) return;
+    if (button.getAttribute('data-testid') !== 'user-turn-edit-submit') return;
     this.truncateBranch('gemini', button as HTMLElement);
   };
   private isGrokVersionButton(button: Element): boolean {
@@ -418,6 +409,7 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
     } else {
       mounted = domElements.map((element) => {
         const summary = userTurnSummary(element);
+        const nativeId = hostTurnId(this.config.siteId, element);
         return {
           element,
           summary,
@@ -425,8 +417,8 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
             summary === '【附件】' &&
             (element.matches('[data-cds="UserMessage"]') || !turnSummary(element)),
           displaySummary: userTurnDisplayOverride(this.config.siteId, element),
-          hostTurnId: hostTurnId(this.config.siteId, element),
-          pending: isPendingTurn(this.config.siteId, element),
+          hostTurnId: nativeId,
+          pending: this.config.siteId === 'gemini' && !nativeId,
         };
       });
     }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.6.0 — 2026-12-17
+
+- Switch Gemini to the new transcript markup for prompts, replies, turn IDs, scrolling and edit submission. Restore timeline markers on initial load, history navigation and reload.
+
 ## 3.5.1 — 2026-12-03
 
 - Fix timeline rail wobble and jumps when expanding/collapsing sidebars or right-side panels across Gemini, ChatGPT, Claude, and Grok: anchor `.gemini-timeline-bar` natively via CSS Anchor Positioning (`anchor-name` / `position-anchor` with verified subpixel JS fallback and collapsed-bounds protection) for both left and right rail positions.

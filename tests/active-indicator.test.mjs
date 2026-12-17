@@ -27,9 +27,9 @@ const PLATFORMS = [
     name: 'Gemini',
     url: 'https://gemini.google.com/app/indicator-test',
     turn: (text, id) =>
-      `<article id="${id}"><user-query><div class="user-query-bubble-with-background">${text}</div></user-query><model-response>回复 ${text}</model-response></article>`,
+      `<article id="${id}"><div><section data-test-id="user-query"><div data-testid="user-prompt-content">${text}</div></section><section data-test-id="model-response">回复 ${text}</section></div></article>`,
     wrap: (body) =>
-      `<main><infinite-scroller data-test-id="chat-history-container" style="display:block;height:700px;overflow-y:auto">${body}</infinite-scroller></main>`,
+      `<main><div data-chat-scrollport style="display:block;height:700px;overflow-y:auto">${body}</div></main>`,
   },
   {
     name: 'Grok',
@@ -48,7 +48,6 @@ const buildHtml = (markup) => `<!doctype html>
   <style>
     body { margin: 0; font: 16px system-ui; background: #fff; color: #111; }
     article { padding: 24px; min-height: 420px; border-bottom: 1px solid #eee; }
-    user-query, model-response { display: block; }
   </style>
 </head>
 <body>${markup}</body>
@@ -199,7 +198,7 @@ test('active and hovered timeline nodes use platform accent color with hover sca
         const scroller =
           document.querySelector('[data-app-action-timeline-scroll]') ||
           document.querySelector('[data-autoscroll-container="true"]') ||
-          document.querySelector('infinite-scroller') ||
+          document.querySelector('[data-chat-scrollport]') ||
           document.querySelector('[data-testid="chat-transcript-scroller"]');
         scroller.insertAdjacentHTML('beforeend', newTurnHtml);
         scroller.scrollTop = scroller.scrollHeight;
@@ -306,10 +305,10 @@ test('hovering previous timeline nodes stays stable during post-send streaming a
 
       // Append a newly sent turn with immediate continuous streaming (every 60ms).
       await page.evaluate((newTurnHtml) => {
-        const scroller = document.querySelector('infinite-scroller');
+        const scroller = document.querySelector('[data-chat-scrollport]');
         scroller.insertAdjacentHTML('beforeend', newTurnHtml);
         scroller.scrollTop = scroller.scrollHeight;
-        const reply = scroller.querySelector('#s5 model-response');
+        const reply = scroller.querySelector('#s5 [data-test-id="model-response"]');
         let n = 0;
         const timer = setInterval(() => {
           n++;
@@ -341,7 +340,7 @@ test('hovering previous timeline nodes stays stable during post-send streaming a
           new Promise((resolve) => {
             const bar = document.querySelector('.gemini-timeline-bar');
             const tip = document.querySelector('#gemini-timeline-tooltip');
-            const reply = document.querySelector('#s5 model-response');
+            const reply = document.querySelector('#s5 [data-test-id="model-response"]');
             let extra = 0;
             const streamTimer = setInterval(() => {
               extra++;
@@ -487,7 +486,7 @@ test('hovering previous timeline nodes stays stable during post-send streaming a
 
     // Append turn 5 without moving the mouse; ticks shift up by 7px so tick 2 (第三条消息) slides under the cursor.
     await rulerShiftPage.evaluate((newTurnHtml) => {
-      const scroller = document.querySelector('infinite-scroller');
+      const scroller = document.querySelector('[data-chat-scrollport]');
       scroller.insertAdjacentHTML('beforeend', newTurnHtml);
       scroller.scrollTop = scroller.scrollHeight;
     }, platform.turn('第五条消息', 'rs5'));
@@ -519,6 +518,56 @@ test('hovering previous timeline nodes stays stable during post-send streaming a
       'ruler tooltip and longest 32px crest point to the exact same message',
     );
     await rulerShiftContext.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Gemini restores the correct markers after back, forward and reload', { timeout: 30000 }, async () => {
+  const content = await fs.readFile(path.join(distDir, 'content.js'), 'utf8');
+  const css = await fs.readFile(path.join(distDir, 'tokens.css'), 'utf8');
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const page = await browser.newPage();
+    const gemini = PLATFORMS.find(site => site.name === 'Gemini');
+    const thread = (...texts) => gemini.wrap(texts.map((text, i) =>
+      gemini.turn(text, String(i + 1).padStart(16, '0'))).join(''));
+    const a = thread('第一段提问');
+    const b = thread('第二段提问', '追问', '最后一问');
+    await page.route('https://gemini.google.com/app/*', route => route.fulfill({
+      contentType: 'text/html', body: buildHtml(route.request().url().endsWith('/b') ? b : a),
+    }));
+    const verify = async labels => {
+      await page.waitForFunction(expected => {
+        const dots = [...document.querySelectorAll('.timeline-dot')];
+        return document.querySelectorAll('.gemini-timeline-bar').length === 1 &&
+          dots.length === expected.length && dots.every((dot, i) =>
+            dot.getAttribute('aria-label') === expected[i] && dot.getBoundingClientRect().height > 0);
+      }, labels, { timeout: 4000 });
+    };
+    await page.goto('https://gemini.google.com/app/a');
+    await injectDist(page, content, css);
+    await verify(['第一段提问']);
+    await page.evaluate(({ a, b }) => {
+      const render = () => {
+        document.querySelector('main').remove();
+        setTimeout(() => document.body.insertAdjacentHTML('afterbegin', location.pathname.endsWith('/b') ? b : a), 80);
+      };
+      window.addEventListener('popstate', render);
+      history.pushState({}, '', '/app/b');
+      render();
+    }, { a, b });
+    const labels = ['第二段提问', '追问', '最后一问'];
+    await verify(labels);
+    await page.goBack();
+    await verify(['第一段提问']);
+    await page.goForward();
+    await verify(labels);
+    await page.reload();
+    await injectDist(page, content, css);
+    await verify(labels);
+    await page.locator('.timeline-dot').last().click();
+    await page.waitForFunction(() => document.querySelector('[data-chat-scrollport]').scrollTop > 300);
   } finally {
     await browser.close();
   }

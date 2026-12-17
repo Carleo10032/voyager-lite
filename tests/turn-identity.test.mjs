@@ -61,7 +61,7 @@ test('an image-only turn remains one marker across repeated refreshes',()=>{
  assert.equal(known[0].hash,hash);
 });
 
-test('Gemini pending-request adopts committed hostTurnId without leaving ghost duplicates',()=>{
+test('a pending Gemini turn adopts committed hostTurnId without leaving ghost duplicates',()=>{
  const existing=[turn('3c3241f849165b5d','第一条',100),turn('77251ef9a6272401','第二条',400)];
  let known=merge([],existing);
  const pending=turn(undefined,'怎么理解这个a和f',900,{pending:true});
@@ -70,7 +70,7 @@ test('Gemini pending-request adopts committed hostTurnId without leaving ghost d
  const pendingId=known[2].id;
  assert.equal(known[2].pending,true);
 
- // Angular tears down <pending-request> and inserts <div id="0833f2e5af479d03">.
+ // Angular tears down an uncommitted wrapper and inserts <div id="0833f2e5af479d03">.
  pending.element.isConnected=false;
  const committed=turn('0833f2e5af479d03','怎么理解这个a和f',900);
  known=merge(known,[...existing,committed]);
@@ -101,7 +101,7 @@ test('Gemini pending-request adopts committed hostTurnId without leaving ghost d
 });
 
 test('detached pending turn that is cancelled or changes summary is dropped cleanly',()=>{
- const first=turn('row-1','历史问题',100);
+ const first=turn('0000000000000001','历史问题',100);
  let known=merge([],[first]);
  const cancelled=turn(undefined,'发送失败的问题',500,{pending:true});
  known=merge(known,[first,cancelled]);
@@ -114,10 +114,10 @@ test('detached pending turn that is cancelled or changes summary is dropped clea
  known=merge(known,[first,changed]);
  assert.equal(known.length,2);
  changed.element.isConnected=false;
- const committed=turn('row-2','课件.pptx',600);
+ const committed=turn('0000000000000002','课件.pptx',600);
  known=merge(known,[first,committed]);
  assert.equal(known.length,2,'unmatched detached pending turn is replaced cleanly');
- assert.equal(known[1].hostTurnId,'row-2');
+ assert.equal(known[1].hostTurnId,'0000000000000002');
  assert.equal(known[1].summary,'课件.pptx');
 
  // Cancelling the only pending turn in an empty thread clears the list.
@@ -140,30 +140,13 @@ test('in-place hostTurnId assignment on the same DOM element upgrades without du
  assert.equal(known[0].element,optimistic.element);
 });
 
-test('Gemini hostTurnId ignores pending-request wrappers and reads committed row ids',()=>{
- const scroller={matches:sel=>sel==='infinite-scroller[data-test-id="chat-history-container"]'};
- const committedRow={id:'0833f2e5af479d03',parentElement:scroller};
- const committedBubble={
-  closest(sel){
-   if(sel==='pending-request') return null;
-   if(sel==='user-query') return {parentElement:committedRow};
-   return null;
-  },
- };
- assert.equal(hostTurnId('gemini',committedBubble),'0833f2e5af479d03');
-
- const pendingRow={id:'temp-pending',parentElement:scroller};
- const pendingBubble={
-  closest(sel){
-   if(sel==='pending-request') return pendingRow;
-   if(sel==='user-query') return {parentElement:pendingRow};
-   return null;
-  },
- };
- assert.equal(hostTurnId('gemini',pendingBubble),undefined);
+test('Gemini uses the exchange ID and ignores temporary wrapper IDs',()=>{
+ const query=id=>({closest:()=>({parentElement:{parentElement:{id}}})});
+ assert.equal(hostTurnId('gemini',query('0833f2e5af479d03')),'0833f2e5af479d03');
+ assert.equal(hostTurnId('gemini',query('temp-pending')),undefined);
 });
 
-test('CatalogTimelineAdapter seamlessly transitions Gemini pending-request into committed turn with reply preview',()=>{
+test('CatalogTimelineAdapter seamlessly transitions a pending Gemini turn into committed turn with reply preview',()=>{
  const Node={ELEMENT_NODE:1,TEXT_NODE:3,DOCUMENT_POSITION_FOLLOWING:4};
  class MiniEl{
   constructor(tag,text=''){
@@ -183,11 +166,8 @@ test('CatalogTimelineAdapter seamlessly transitions Gemini pending-request into 
   removeChild(c){const i=this.children.indexOf(c);if(i>=0)this.children.splice(i,1);c.parentElement=null;}
   matches(sel){
    return sel.split(',').map(s=>s.trim()).some(part=>{
-    if(part==='user-query .user-query-bubble-with-background') return this.classList.includes('user-query-bubble-with-background')&&!!this.closest('user-query');
-    if(part==='infinite-scroller[data-test-id="chat-history-container"]') return this.tagName==='INFINITE-SCROLLER'&&this.getAttribute('data-test-id')==='chat-history-container';
-    if(part==='model-response') return this.tagName==='MODEL-RESPONSE';
-    if(part==='pending-request') return this.tagName==='PENDING-REQUEST';
-    if(part==='user-query') return this.tagName==='USER-QUERY';
+    if(part==='section[data-test-id="user-query"]') return this.getAttribute('data-test-id')==='user-query';
+    if(part==='section[data-test-id="model-response"]') return this.getAttribute('data-test-id')==='model-response';
     return false;
    });
   }
@@ -216,34 +196,34 @@ test('CatalogTimelineAdapter seamlessly transitions Gemini pending-request into 
  vm.runInNewContext(adapterBundled.outputFiles[0].text,adapterScope);
  const {CatalogTimelineAdapter}=adapterScope.module.exports;
 
- const scroller=new MiniEl('infinite-scroller');
- scroller.setAttribute('data-test-id','chat-history-container');
+ const scroller=new MiniEl('div');
+ scroller.setAttribute('data-chat-scrollport','');
  scroller.style.overflowY='auto';
  body.appendChild(scroller);
 
  function makeTurn(tag,id,promptText,replyText,top){
   const row=new MiniEl(tag);if(id)row.id=id;
-  const uq=new MiniEl('user-query');
+  const uq=new MiniEl('section');uq.setAttribute('data-test-id','user-query');uq.top=top;
   const bubble=new MiniEl('span',promptText);
-  bubble.setAttribute('class','user-query-bubble-with-background');
+  bubble.setAttribute('data-testid','user-prompt-content');
   bubble.top=top;
-  uq.appendChild(bubble);row.appendChild(uq);
-  if(replyText){const mr=new MiniEl('model-response',replyText);row.appendChild(mr);}
-  return {row,bubble};
+  uq.appendChild(bubble);row.appendChild(new MiniEl('div')).appendChild(uq);
+  if(replyText){const mr=new MiniEl('section',replyText);mr.setAttribute('data-test-id','model-response');row.appendChild(mr);}
+  return {row,uq,bubble};
  }
 
  const t1=makeTurn('div','77251ef9a6272401','不太理解','回复一',100);
  scroller.appendChild(t1.row);
  const adapter=new CatalogTimelineAdapter({
   siteId:'gemini',siteLabel:'Gemini',position:'right',pluginId:'lite.gemini',coachmarkId:'lite-timeline',
-  turnSelector:'user-query .user-query-bubble-with-background',assistantTurnSelector:'model-response',
+  turnSelector:'section[data-test-id="user-query"]',assistantTurnSelector:'section[data-test-id="model-response"]',
  }, {observe(){},canStar:()=>true});
 
  let snap=adapter.turns.read([]);
  assert.equal(snap.markers.length,1);
 
- // User sends a new message: Gemini inserts <pending-request> with no id and no model-response yet.
- const pending=makeTurn('pending-request','','怎么理解这个a和f','',600);
+ // User sends a new message: Gemini inserts an uncommitted wrapper with no id and no model-response yet.
+ const pending=makeTurn('div','','怎么理解这个a和f','',600);
  scroller.appendChild(pending.row);
  snap=adapter.turns.read(snap.markers);
  assert.equal(snap.markers.length,2);
@@ -251,7 +231,7 @@ test('CatalogTimelineAdapter seamlessly transitions Gemini pending-request into 
  assert.equal(snap.markers[1].hostTurnId,undefined);
  assert.equal(snap.markers[1].assistantSummary,'');
 
- // Gemini replaces <pending-request> with committed <div id="0833f2e5af479d03"> and <model-response>.
+ // Gemini replaces an uncommitted wrapper with committed <div id="0833f2e5af479d03"> and a response section.
  scroller.removeChild(pending.row);
  const committed=makeTurn('div','0833f2e5af479d03','怎么理解这个a和f','al 和 fl 的核心区别只差一个简并度',600);
  scroller.appendChild(committed.row);
@@ -259,7 +239,7 @@ test('CatalogTimelineAdapter seamlessly transitions Gemini pending-request into 
  assert.equal(snap.markers.length,2,'must not leave a ghost pending dot before the committed turn');
  assert.equal(snap.markers[1].id,pendingMarkerId);
  assert.equal(snap.markers[1].hostTurnId,'0833f2e5af479d03');
- assert.equal(snap.markers[1].element,committed.bubble);
+ assert.equal(snap.markers[1].element,committed.uq);
  assert.equal(snap.markers[1].assistantSummary,'al 和 fl 的核心区别只差一个简并度');
 });
 
@@ -283,12 +263,8 @@ test('Gemini repeated edits replace the edited branch without duplicate or dead 
   removeChild(c){const i=this.children.indexOf(c);if(i>=0)this.children.splice(i,1);c.parentElement=null;}
   matches(sel){
    return sel.split(',').map(s=>s.trim()).some(part=>{
-    if(part==='user-query .user-query-bubble-with-background') return this.classList.includes('user-query-bubble-with-background')&&!!this.closest('user-query');
-    if(part==='user-query:not(:has(.user-query-bubble-with-background))') return this.tagName==='USER-QUERY'&&!this.querySelector('user-query .user-query-bubble-with-background');
-    if(part==='infinite-scroller[data-test-id="chat-history-container"]') return this.tagName==='INFINITE-SCROLLER'&&this.getAttribute('data-test-id')==='chat-history-container';
-    if(part==='model-response') return this.tagName==='MODEL-RESPONSE';
-    if(part==='pending-request') return this.tagName==='PENDING-REQUEST';
-    if(part==='user-query') return this.tagName==='USER-QUERY';
+    if(part==='section[data-test-id="user-query"]') return this.getAttribute('data-test-id')==='user-query';
+    if(part==='section[data-test-id="model-response"]') return this.getAttribute('data-test-id')==='model-response';
     return false;
    });
   }
@@ -317,31 +293,30 @@ test('Gemini repeated edits replace the edited branch without duplicate or dead 
  vm.runInNewContext(adapterBundled.outputFiles[0].text,adapterScope);
  const {CatalogTimelineAdapter}=adapterScope.module.exports;
 
- const scroller=new MiniEl('infinite-scroller');
- scroller.setAttribute('data-test-id','chat-history-container');
+ const scroller=new MiniEl('div');
+ scroller.setAttribute('data-chat-scrollport','');
  scroller.style.overflowY='auto';
  body.appendChild(scroller);
 
  function makeTurn(tag,id,promptText,replyText,top){
   const row=new MiniEl(tag);if(id)row.id=id;
-  const uq=new MiniEl('user-query');
+  const uq=new MiniEl('section');uq.setAttribute('data-test-id','user-query');uq.top=top;
   const bubble=new MiniEl('span',promptText);
-  bubble.setAttribute('class','user-query-bubble-with-background');
+  bubble.setAttribute('data-testid','user-prompt-content');
   bubble.top=top;
-  uq.top=top;
-  uq.appendChild(bubble);row.appendChild(uq);
-  if(replyText){const mr=new MiniEl('model-response',replyText);row.appendChild(mr);}
+  uq.appendChild(bubble);row.appendChild(new MiniEl('div')).appendChild(uq);
+  if(replyText){const mr=new MiniEl('section',replyText);mr.setAttribute('data-test-id','model-response');row.appendChild(mr);}
   return {row,uq,bubble};
  }
 
- const t0=makeTurn('div','row-0','第一题','答一',100);
- const t1=makeTurn('div','row-1','这个琼斯矩阵是用J还是M','旧回复',500);
+ const t0=makeTurn('div','0000000000000000','第一题','答一',100);
+ const t1=makeTurn('div','0000000000000001','这个琼斯矩阵是用J还是M','旧回复',500);
  scroller.appendChild(t0.row);
  scroller.appendChild(t1.row);
  const adapter=new CatalogTimelineAdapter({
   siteId:'gemini',siteLabel:'Gemini',position:'right',pluginId:'lite.gemini',coachmarkId:'lite-timeline',
-  turnSelector:'user-query .user-query-bubble-with-background, user-query:not(:has(.user-query-bubble-with-background))',
-  assistantTurnSelector:'model-response',
+  turnSelector:'section[data-test-id="user-query"]',
+  assistantTurnSelector:'section[data-test-id="model-response"]',
  }, {observe(){},canStar:()=>true});
 
  let snap=adapter.turns.read([]);
@@ -355,7 +330,7 @@ test('Gemini repeated edits replace the edited branch without duplicate or dead 
  snap=adapter.turns.read(snap.markers);
  assert.equal(snap.markers.length,2);
  assert.equal(snap.markers[1].id,originalT1Id);
- assert.equal(snap.markers[1].hostTurnId,'row-1');
+ assert.equal(snap.markers[1].hostTurnId,'0000000000000001');
  t1.uq.removeChild(draft);
  t1.uq.appendChild(t1.bubble);
  snap=adapter.turns.read(snap.markers);
@@ -363,45 +338,45 @@ test('Gemini repeated edits replace the edited branch without duplicate or dead 
  assert.equal(snap.markers[1].id,originalT1Id);
  assert.equal(snap.markers[1].summary,'这个琼斯矩阵是用J还是M');
 
- // Submitting an edit (even without clicking .update-button, e.g. via Enter) removes row-1 and inserts pending -> row-2.
+ // Submitting an edit (even without clicking the update button, e.g. via Enter) removes row-1 and inserts pending -> row-2.
  scroller.removeChild(t1.row);
- const pendingEdit=makeTurn('pending-request','','这个琼斯矩阵是用J还是M？','',480);
+ const pendingEdit=makeTurn('div','','这个琼斯矩阵是用J还是M？','',480);
  scroller.appendChild(pendingEdit.row);
  snap=adapter.turns.read(snap.markers);
  assert.equal(snap.markers.length,2,'old edited turn must be dropped immediately');
  assert.equal(snap.markers[1].summary,'这个琼斯矩阵是用J还是M？');
 
  scroller.removeChild(pendingEdit.row);
- const committedEdit=makeTurn('div','row-2','这个琼斯矩阵是用J还是M？','新回复',480);
+ const committedEdit=makeTurn('div','0000000000000002','这个琼斯矩阵是用J还是M？','新回复',480);
  scroller.appendChild(committedEdit.row);
  snap=adapter.turns.read(snap.markers);
  assert.equal(snap.markers.length,2,'committed edit must not leave duplicate or dead trailing dot');
- assert.equal(snap.markers[1].hostTurnId,'row-2');
- assert.equal(snap.markers[1].element,committedEdit.bubble);
+ assert.equal(snap.markers[1].hostTurnId,'0000000000000002');
+ assert.equal(snap.markers[1].element,committedEdit.uq);
  assert.equal(snap.markers[1].element.isConnected,true);
 
  // Re-editing the same turn a second time also keeps exactly 2 live markers.
  scroller.removeChild(committedEdit.row);
- const reEdited=makeTurn('div','row-3','这个琼斯矩阵是用J还是M？','再次回复',470);
+ const reEdited=makeTurn('div','0000000000000003','这个琼斯矩阵是用J还是M？','再次回复',470);
  scroller.appendChild(reEdited.row);
  snap=adapter.turns.read(snap.markers);
  assert.equal(snap.markers.length,2);
- assert.equal(snap.markers[1].hostTurnId,'row-3');
- assert.equal(snap.markers[1].element,reEdited.bubble);
+ assert.equal(snap.markers[1].hostTurnId,'0000000000000003');
+ assert.equal(snap.markers[1].element,reEdited.uq);
  assert.equal(snap.markers[1].element.isConnected,true);
 
  // Editing an earlier turn discards downstream turns cleanly.
- const t2=makeTurn('div','row-4','追问','追答',900);
+ const t2=makeTurn('div','0000000000000004','追问','追答',900);
  scroller.appendChild(t2.row);
  snap=adapter.turns.read(snap.markers);
  assert.equal(snap.markers.length,3);
  scroller.removeChild(reEdited.row);
  scroller.removeChild(t2.row);
- const branchRow=makeTurn('div','row-5','改写中间轮次','新分支回复',460);
+ const branchRow=makeTurn('div','0000000000000005','改写中间轮次','新分支回复',460);
  scroller.appendChild(branchRow.row);
  snap=adapter.turns.read(snap.markers);
  assert.equal(snap.markers.length,2);
- assert.deepEqual(Array.from(snap.markers,m=>m.hostTurnId),['row-0','row-5']);
+ assert.deepEqual(Array.from(snap.markers,m=>m.hostTurnId),['0000000000000000','0000000000000005']);
 
  // Deleting the conversation removes all turns from Gemini's DOM: markers clear immediately in place.
  scroller.removeChild(t0.row);

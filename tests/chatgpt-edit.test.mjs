@@ -101,20 +101,14 @@ test('saving a Claude edit removes its old branch while cancel and disabled save
 
 test('updating a Gemini edit removes its old branch while cancel and disabled update leave it intact', () => {
   const turns = new CatalogTimelineAdapter({ siteId: 'gemini', position: 'right' }, {}).turns;
-  turns.known = [{ hostTurnId: 'first' }, { hostTurnId: 'edited' }, { hostTurnId: 'later' }];
-  const scroller = { matches: (sel) => sel === 'infinite-scroller[data-test-id="chat-history-container"]' };
-  const row = { id: 'edited', parentElement: scroller };
-  const userQuery = { parentElement: row };
-  function geminiButton({ update = false, disabled = false, ariaDisabled = 'false', hostDisabled = false } = {}) {
-    const updateHost = update
-      ? { classList: { contains: (c) => hostDisabled && c === 'gem-button-disabled' } }
-      : null;
+  turns.known = [{ hostTurnId: 'first' }, { hostTurnId: '0833f2e5af479d03' }, { hostTurnId: 'later' }];
+  const userQuery = { parentElement: { parentElement: { id: '0833f2e5af479d03' } } };
+  function geminiButton({ update = false, disabled = false, ariaDisabled = 'false' } = {}) {
     const btn = new Element(null, disabled);
-    btn.getAttribute = (name) => (name === 'aria-disabled' ? ariaDisabled : null);
+    btn.getAttribute = (name) => (name === 'aria-disabled' ? ariaDisabled : update ? 'user-turn-edit-submit' : 'user-turn-edit-cancel');
     btn.closest = (selector) => {
       if (selector === 'button') return btn;
-      if (selector === '.update-button') return updateHost;
-      if (selector === 'user-query') return userQuery;
+      if (selector === 'section[data-test-id="user-query"]') return userQuery;
       return null;
     };
     return btn;
@@ -123,7 +117,6 @@ test('updating a Gemini edit removes its old branch while cancel and disabled up
   listeners.get('click')({ target: geminiButton({ update: false }) });
   listeners.get('click')({ target: geminiButton({ update: true, disabled: true }) });
   listeners.get('click')({ target: geminiButton({ update: true, ariaDisabled: 'true' }) });
-  listeners.get('click')({ target: geminiButton({ update: true, hostDisabled: true }) });
   assert.equal(turns.known.length, 3);
   listeners.get('click')({ target: geminiButton({ update: true }) });
   assert.equal(turns.known.length, 1);

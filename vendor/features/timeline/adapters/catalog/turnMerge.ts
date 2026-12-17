@@ -26,7 +26,7 @@ const MAX_ALIGNMENT_CELLS = 250_000;
 export interface Marker {
   /** Host message identity survives virtualized DOM remounts. */
   hostTurnId?: string;
-  /** Transient optimistic turn (e.g. Gemini `<pending-request>`) that must not linger once detached. */
+  /** Transient optimistic turn that must not linger once detached. */
   pending?: boolean;
   id: string;
   hash: string;

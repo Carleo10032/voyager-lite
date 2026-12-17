@@ -4,7 +4,7 @@ import {
   textWithLatexSource,
 } from '@/core/utils/userLatexSource';
 
-const USER_TEXT_CONTAINER_SELECTOR = '[data-bubble-text], .query-text';
+const USER_TEXT_CONTAINER_SELECTOR = '[data-bubble-text], [data-testid="user-prompt-content"]';
 const EXCLUDED_TEXT_TAGS = new Set([
   'SCRIPT',
   'STYLE',
@@ -42,8 +42,7 @@ function isExcludedTextNode(node: Element, includeAriaHidden = false): boolean {
   const classList = node.classList ? Array.from(node.classList) : [];
   if (
     !includeAriaHidden &&
-    node.getAttribute('aria-hidden') === 'true' &&
-    !classList.includes('query-text-line')
+    node.getAttribute('aria-hidden') === 'true'
   ) {
     return true;
   }
@@ -113,8 +112,6 @@ function cleanTextWithLatexSource(node: Node, isRoot = true, includeAriaHidden =
 export function turnSummary(element: Element): string {
   // Rendered user LaTeX reads as its source, so rendering never changes a turn's id or star.
   // Strip host screen-reader labels (e.g. Gemini "你说", Grok "你") and hidden duplicate copies.
-  // Gemini renders visible prompt lines as `<p class="query-text-line" aria-hidden="true">`
-  // alongside a visually-hidden `<h5 class="cdk-visually-hidden">` screen-reader copy.
   const content = pickVisibleTextRoot(element);
   const primary = cleanTextWithLatexSource(content, true, false).replace(/\s+/g, ' ').trim();
   if (primary) return primary;
@@ -153,8 +150,9 @@ export function userTurnSummary(element: Element): string {
 
 /** Preserve the host text as the hash while displaying an attachment's full filename. */
 export function userTurnDisplayOverride(site: string, element: Element): string | undefined {
-  if (site === 'gemini' && element.matches('user-query')) {
-    return element.querySelector('[data-test-id="uploaded-file"] button[aria-label]')?.getAttribute('aria-label')?.trim() || undefined;
+  if (site === 'gemini' && !element.querySelector('[data-testid="user-prompt-content"]')?.textContent?.trim()) {
+    const label = element.querySelector('button[aria-label]:not([data-testid]):not(:has(img))')?.getAttribute('aria-label')?.trim();
+    return label?.match(/[^“”"\/]+\.[a-z0-9]{1,10}(?=[”"]?$)/i)?.[0];
   }
   return undefined;
 }
