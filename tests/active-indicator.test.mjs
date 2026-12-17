@@ -572,3 +572,71 @@ test('Gemini restores the correct markers after back, forward and reload', { tim
     await browser.close();
   }
 });
+
+test('Gemini recovers the first visible turn without a reload', { timeout: 30000 }, async () => {
+  const content = await fs.readFile(path.join(distDir, 'content.js'), 'utf8');
+  const css = await fs.readFile(path.join(distDir, 'tokens.css'), 'utf8');
+  const gemini = PLATFORMS.find(site => site.name === 'Gemini');
+  const markup = gemini.wrap(gemini.turn('首条提问', '0123456789abcdef'));
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    for (const mode of ['hidden', 'late-id', 'hidden-draft', 'url-first', 'message-first']) {
+      const page = await browser.newPage();
+      const draft = !['hidden', 'late-id'].includes(mode);
+      await page.route('https://gemini.google.com/**', route => route.fulfill({
+        contentType: 'text/html',
+        body: buildHtml('<style>.loading { display: none }</style><div id="host"></div>'),
+      }));
+      await page.goto('https://gemini.google.com/app' + (draft ? '' : '/existing'));
+      await page.evaluate(() => {
+        const observe = MutationObserver.prototype.observe;
+        MutationObserver.prototype.observe = function (target, options) {
+          if (target === document.body && options?.attributeFilter?.includes('hidden')) {
+            window.turnFilter = options.attributeFilter;
+          }
+          return observe.call(this, target, options);
+        };
+      });
+      await injectDist(page, content, css);
+      await page.waitForSelector('.gemini-timeline-bar', { state: 'attached' });
+      const promote = () => page.evaluate(() => history.replaceState({}, '', '/app/new-id'));
+      if (mode === 'url-first') await promote();
+      await page.evaluate(({ mode, markup }) => {
+        const host = document.querySelector('#host');
+        if (mode.startsWith('hidden')) host.className = 'loading';
+        host.innerHTML = mode === 'late-id' ? markup.replace('data-test-id="user-query"', '') : markup;
+      }, { mode, markup });
+      if (mode === 'hidden-draft') await promote();
+      if (mode.startsWith('hidden') || mode === 'late-id') {
+        // Let both the route poll and the ordinary mutation debounce finish before revealing the turn.
+        await page.waitForTimeout(850);
+        assert.equal(await page.locator('.timeline-dot').count(), 0, mode);
+        await page.evaluate(mode => {
+          if (mode === 'late-id') document.querySelector('section').setAttribute('data-test-id', 'user-query');
+          else document.querySelector('#host').classList.remove('loading');
+        }, mode);
+      }
+      await page.locator('.timeline-dot[aria-label="首条提问"]').waitFor({ state: 'visible', timeout: 2500 });
+      if (mode === 'message-first') await promote();
+      if (draft) await page.waitForTimeout(550);
+      assert.equal(await page.locator('.gemini-timeline-bar').count(), 1, mode);
+      assert.equal(await page.locator('.timeline-dot').count(), 1, mode);
+      assert.ok(await page.locator('.timeline-dot[aria-label="首条提问"]').isVisible(), mode);
+      assert.deepEqual(await page.evaluate(() => window.turnFilter), ['style', 'hidden'], mode);
+      if (mode === 'hidden') {
+        // Same URL, but the host replaces the transcript and reveals it later.
+        await page.evaluate(() => {
+          const host = document.querySelector('#host');
+          host.className = 'loading';
+          host.innerHTML = host.innerHTML.replaceAll('首条提问', '重新挂载');
+        });
+        await page.waitForFunction(() => !document.querySelector('.timeline-dot'), null, { timeout: 2500 });
+        await page.evaluate(() => document.querySelector('#host').classList.remove('loading'));
+        await page.locator('.timeline-dot[aria-label="重新挂载"]').waitFor({ state: 'visible', timeout: 2500 });
+      }
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});

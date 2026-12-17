@@ -165,17 +165,31 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
       };
       window.addEventListener('message', this.onThreadMessage);
     }
-    if (this.root)
-      observer.observe(this.root, {
-        childList: true,
-        characterData: true,
-        subtree: true,
-        attributes: true,
-        attributeOldValue: true,
-        attributeFilter: ['style', 'hidden'],
-      });
+    if (this.config.siteId === 'gemini') this.geminiObserver = observer;
+    this.observeRoot(observer);
     return observer;
   }
+
+  // Gemini may reveal a prebuilt query by changing an ancestor class, or label
+  // its section after insertion. Only watch these extra attributes while empty.
+  private geminiObserver: MutationObserver | null = null;
+  private waitingForFirstTurn = false;
+
+  private observeRoot(observer: MutationObserver): void {
+    if (!this.root) return;
+    this.waitingForFirstTurn = this.config.siteId === 'gemini' && this.known.length === 0;
+    observer.observe(this.root, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+      attributes: true,
+      attributeOldValue: true,
+      attributeFilter: this.waitingForFirstTurn
+        ? ['style', 'hidden', 'class', 'data-test-id']
+        : ['style', 'hidden'],
+    });
+  }
+
   private known: Marker[] = [];
   private lastGrokRid: string | null | undefined = undefined;
   private lastMirrorTurnsChanged = false;
@@ -541,6 +555,9 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
       mounted,
       centerOf,
     );
+    if (this.geminiObserver && this.waitingForFirstTurn !== (this.known.length === 0)) {
+      this.observeRoot(this.geminiObserver);
+    }
     const pass =
       this.known.reduce((latest, marker) => Math.max(latest, marker.measuredAt ?? 0), 0) + 1;
     for (const marker of this.known) {
@@ -645,6 +662,12 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
       const targetEl = this.elementOf(record.target);
       if (this.isOwnTimelineUi(targetEl)) return false;
       if (record.type === 'attributes') {
+        if (this.waitingForFirstTurn && targetEl) {
+          if (record.attributeName === 'data-test-id') return targetEl.matches(this.config.turnSelector);
+          if (record.attributeName === 'class') {
+            return targetEl.matches(this.config.turnSelector) || !!targetEl.querySelector(this.config.turnSelector);
+          }
+        }
         return togglesVisibility(record) && this.touchesSelector(record.target, selectors);
       }
       return (
@@ -657,6 +680,7 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
   }
 
   stop(): void {
+    this.geminiObserver = null;
     this.detachListeners();
     for (const [element, original] of this.originalStamps) {
       if (original === null) element.removeAttribute('data-gv-turn-id');

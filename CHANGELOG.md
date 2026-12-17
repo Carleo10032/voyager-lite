@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.6.1 — 2026-12-17
+
+- Recover the first Gemini timeline marker without a reload when a hidden conversation becomes visible via a class change or Gemini adds its query identifier late. Stop watching these extra attributes once markers appear.
+
 ## 3.6.0 — 2026-12-17
 
 - Switch Gemini to the new transcript markup for prompts, replies, turn IDs, scrolling and edit submission. Restore timeline markers on initial load, history navigation and reload.
