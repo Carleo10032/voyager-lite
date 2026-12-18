@@ -121,6 +121,28 @@ test('updating a Gemini edit removes its old branch while cancel and disabled up
   listeners.get('click')({ target: geminiButton({ update: true }) });
   assert.equal(turns.known.length, 1);
   assert.equal(turns.known[0].hostTurnId, 'first');
+
+  // Legacy Angular Gemini transcript (e.g. opened from a Notebook) uses `.update-button`.
+  turns.known = [{ hostTurnId: 'first' }, { hostTurnId: 'cfb42f4dc8935688' }, { hostTurnId: 'later' }];
+  const legacyRow = { id: 'cfb42f4dc8935688', parentElement: { matches: (s) => s === 'infinite-scroller[data-test-id="chat-history-container"]' } };
+  function legacyGeminiButton({ update = false, disabled = false } = {}) {
+    const btn = new Element(null, false);
+    btn.getAttribute = () => null;
+    btn.closest = (selector) => {
+      if (selector === 'button') return btn;
+      if (selector === '.update-button') return update ? { classList: { contains: (c) => c === 'gem-button-disabled' && disabled } } : null;
+      if (selector === 'user-query') return { parentElement: legacyRow };
+      return null;
+    };
+    return btn;
+  }
+  listeners.get('click')({ target: legacyGeminiButton({ update: false }) });
+  listeners.get('click')({ target: legacyGeminiButton({ update: true, disabled: true }) });
+  assert.equal(turns.known.length, 3);
+  listeners.get('click')({ target: legacyGeminiButton({ update: true }) });
+  assert.equal(turns.known.length, 1);
+  assert.equal(turns.known[0].hostTurnId, 'first');
+
   turns.stop();
   assert.equal(listeners.has('click'), false);
 });

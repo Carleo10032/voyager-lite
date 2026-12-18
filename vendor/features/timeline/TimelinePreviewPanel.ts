@@ -104,7 +104,6 @@ export class TimelinePreviewPanel {
     const changed = this._isCompactMode !== compact;
     this._isCompactMode = compact;
     this.cancelCompactClose();
-    this.panelEl?.classList.toggle('timeline-preview-panel-compact', compact);
 
     if (!changed) return;
 

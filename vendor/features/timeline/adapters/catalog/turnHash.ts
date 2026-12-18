@@ -1,10 +1,5 @@
-import {
-  USER_LATEX_ORIGINAL_ATTRIBUTE,
-  hasUserLatexRendering,
-  textWithLatexSource,
-} from '@/core/utils/userLatexSource';
-
-const USER_TEXT_CONTAINER_SELECTOR = '[data-bubble-text], [data-testid="user-prompt-content"]';
+const USER_TEXT_CONTAINER_SELECTOR =
+  '[data-bubble-text], [data-testid="user-prompt-content"], .query-text';
 const EXCLUDED_TEXT_TAGS = new Set([
   'SCRIPT',
   'STYLE',
@@ -42,7 +37,8 @@ function isExcludedTextNode(node: Element, includeAriaHidden = false): boolean {
   const classList = node.classList ? Array.from(node.classList) : [];
   if (
     !includeAriaHidden &&
-    node.getAttribute('aria-hidden') === 'true'
+    node.getAttribute('aria-hidden') === 'true' &&
+    !classList.includes('query-text-line')
   ) {
     return true;
   }
@@ -90,32 +86,29 @@ function pickVisibleTextRoot(element: Element): Element {
   return visible ?? element;
 }
 
-function cleanTextWithLatexSource(node: Node, isRoot = true, includeAriaHidden = false): string {
+function cleanText(node: Node, isRoot = true, includeAriaHidden = false): string {
   if (node.nodeType === 3) return node.nodeValue ?? '';
   if (!(node instanceof Element)) return node.textContent ?? '';
   if (!isRoot && isExcludedTextNode(node, includeAriaHidden)) return '';
-  const original = node.getAttribute(USER_LATEX_ORIGINAL_ATTRIBUTE);
-  if (original !== null && hasUserLatexRendering(node)) return original;
   if (!node.childNodes || node.childNodes.length === 0) {
-    return node.tagName === 'BR' ? ' ' : textWithLatexSource(node);
+    return node.tagName === 'BR' ? ' ' : (node.textContent ?? '');
   }
   const pad = !isRoot && BLOCK_TEXT_TAGS.has(node.tagName) ? ' ' : '';
   let text = pad;
   for (const child of Array.from(node.childNodes)) {
     if (child.nodeType === 8 || child.nodeType === 7) continue;
-    text += cleanTextWithLatexSource(child, false, includeAriaHidden);
+    text += cleanText(child, false, includeAriaHidden);
   }
   return text + pad;
 }
 
 /** The mounted turn's normalized DOM text is its shared summary and hash input. */
 export function turnSummary(element: Element): string {
-  // Rendered user LaTeX reads as its source, so rendering never changes a turn's id or star.
   // Strip host screen-reader labels (e.g. Gemini "你说", Grok "你") and hidden duplicate copies.
   const content = pickVisibleTextRoot(element);
-  const primary = cleanTextWithLatexSource(content, true, false).replace(/\s+/g, ' ').trim();
+  const primary = cleanText(content, true, false).replace(/\s+/g, ' ').trim();
   if (primary) return primary;
-  return cleanTextWithLatexSource(content, true, true).replace(/\s+/g, ' ').trim();
+  return cleanText(content, true, true).replace(/\s+/g, ' ').trim();
 }
 
 /** Keep attachment-only user turns visible without changing assistant summaries. */
@@ -150,8 +143,24 @@ export function userTurnSummary(element: Element): string {
 
 /** Preserve the host text as the hash while displaying an attachment's full filename. */
 export function userTurnDisplayOverride(site: string, element: Element): string | undefined {
-  if (site === 'gemini' && !element.querySelector('[data-testid="user-prompt-content"]')?.textContent?.trim()) {
-    const label = element.querySelector('button[aria-label]:not([data-testid]):not(:has(img))')?.getAttribute('aria-label')?.trim();
+  if (site !== 'gemini') return undefined;
+  if (element.matches('user-query')) {
+    return (
+      element
+        .querySelector('[data-test-id="uploaded-file"] button[aria-label]')
+        ?.getAttribute('aria-label')
+        ?.trim() || undefined
+    );
+  }
+  if (
+    !element
+      .querySelector('[data-testid="user-prompt-content"], .query-text')
+      ?.textContent?.trim()
+  ) {
+    const label = element
+      .querySelector('button[aria-label]:not([data-testid]):not(:has(img))')
+      ?.getAttribute('aria-label')
+      ?.trim();
     return label?.match(/[^“”"\/]+\.[a-z0-9]{1,10}(?=[”"]?$)/i)?.[0];
   }
   return undefined;

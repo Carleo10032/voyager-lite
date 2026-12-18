@@ -185,7 +185,7 @@ export class TimelineEngine {
     if (this.destroyed) return;
     const ok = await this.findCriticalElements();
     if (!ok || this.destroyed) return;
-    this.view.rtl = applyRTLClass();
+    applyRTLClass();
     this.mountUI();
     this.setupObservers();
     await this.state.init();

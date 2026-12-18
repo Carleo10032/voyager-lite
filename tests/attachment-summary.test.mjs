@@ -35,6 +35,7 @@ test('Gemini strips visually-hidden author prefix ("你说") and duplicate hidde
         for (const c of node.childNodes ?? []) {
           if (c.nodeType !== 1) continue;
           if (selector.includes('user-prompt-content') && c.getAttribute('data-testid') === 'user-prompt-content') out.push(c);
+          if (selector.includes('.query-text') && c.classList.includes('query-text')) out.push(c);
           if (selector.includes('[data-bubble-text]') && c.hasAttribute('data-bubble-text')) out.push(c);
           walk(c);
         }
@@ -76,6 +77,25 @@ test('Gemini strips visually-hidden author prefix ("你说") and duplicate hidde
     ],
   });
   assert.equal(turnSummary(genuine), '你说今天天气怎么样');
+
+  // Case 3: Legacy Angular Gemini bubble (Notebook conversation) with cdk-visually-hidden "你说 ..." and aria-hidden .query-text-line.
+  const legacyBubble = domEl('span', {
+    classes: ['user-query-bubble-with-background'],
+    children: [
+      domEl('div', {
+        classes: ['query-text'],
+        children: [
+          domEl('h5', { classes: ['cdk-visually-hidden'], children: [textNode('你说 模式匹配和自再现如果要出题会怎么考？')] }),
+          domEl('p', {
+            classes: ['query-text-line'],
+            attrs: { 'aria-hidden': 'true' },
+            children: [domEl('span', { children: [textNode('模式匹配和自再现如果要出题会怎么考？')] })],
+          }),
+        ],
+      }),
+    ],
+  });
+  assert.equal(turnSummary(legacyBubble), '模式匹配和自再现如果要出题会怎么考？');
 });
 
 test('attachment-only turns show a file name or a fallback without changing text messages', () => {
@@ -93,6 +113,11 @@ test('Gemini displays the full filename while preserving the original summary', 
   assert.equal(summary, '记录');
   assert.equal(displayTurnSummary({ summary, displaySummary }, '[Attachment]'), '记录.xlsx');
   assert.equal(displayTurnSummary({ summary: '【附件】', attachmentPlaceholder: true, displaySummary: '课件.pptx' }, '[Attachment]'), '课件.pptx');
+
+  const legacyUpload = new Element('');
+  legacyUpload.matches = selector => selector === 'user-query';
+  legacyUpload.querySelector = selector => selector.includes('[data-test-id="uploaded-file"]') ? { getAttribute: () => '激光原理讲义.pdf' } : null;
+  assert.equal(userTurnDisplayOverride('gemini', legacyUpload), '激光原理讲义.pdf');
 });
 
 test('Claude attachment-only messages show a filename or a localized placeholder', () => {

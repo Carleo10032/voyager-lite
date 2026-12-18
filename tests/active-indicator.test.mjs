@@ -640,3 +640,91 @@ test('Gemini recovers the first visible turn without a reload', { timeout: 30000
     await browser.close();
   }
 });
+
+test('Gemini loads timeline when opening a Notebook conversation in the Angular layout and after reloading into the new layout', { timeout: 30000 }, async () => {
+  const content = await fs.readFile(path.join(distDir, 'content.js'), 'utf8');
+  const css = await fs.readFile(path.join(distDir, 'tokens.css'), 'utf8');
+  const gemini = PLATFORMS.find(site => site.name === 'Gemini');
+  const legacyTurn = (text, id) => `
+    <div id="${id}" style="min-height:420px;padding:24px;border-bottom:1px solid #eee">
+      <user-query style="display:block">
+        <span class="user-query-bubble-with-background">
+          <div class="query-text">
+            <h5 class="cdk-visually-hidden">你说 ${text}</h5>
+            <p class="query-text-line" aria-hidden="true"><span>${text}</span></p>
+          </div>
+        </span>
+      </user-query>
+      <model-response style="display:block">回复 ${text}</model-response>
+    </div>`;
+  const legacyAttachmentTurn = (id) => `
+    <div id="${id}" style="min-height:420px;padding:24px;border-bottom:1px solid #eee">
+      <user-query style="display:block">
+        <div class="file-preview-container">
+          <button aria-label="以灯箱形式显示上传的图片"><img data-test-id="uploaded-img" alt="所上传图片的预览图"></button>
+        </div>
+      </user-query>
+      <model-response style="display:block">图片解析</model-response>
+    </div>`;
+  const legacyThread = `
+    <bard-sidenav-content style="display:block;margin-left:288px">
+      <infinite-scroller data-test-id="chat-history-container" style="display:block;height:700px;overflow-y:auto">
+        ${legacyTurn('模式匹配和自再现如果要出题会怎么考？', 'cfb42f4dc8935688')}
+        ${legacyAttachmentTurn('5add85162db7c5d4')}
+        ${legacyTurn('感觉都不太会', '6ad360cb9fa1072e')}
+      </infinite-scroller>
+    </bard-sidenav-content>`;
+  const modernThread = gemini.wrap([
+    gemini.turn('模式匹配和自再现如果要出题会怎么考？', 'cfb42f4dc8935688'),
+    gemini.turn('追问谐振腔稳定性条件', '5add85162db7c5d4'),
+    gemini.turn('感觉都不太会', '6ad360cb9fa1072e'),
+  ].join(''));
+
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.route('https://gemini.google.com/**', route => route.fulfill({
+      contentType: 'text/html',
+      body: buildHtml(route.request().url().includes('/notebook/') ? '<bard-sidenav-content><div id="notebook-root"><h1>激光原理</h1></div></bard-sidenav-content>' : modernThread),
+    }));
+    await page.goto('https://gemini.google.com/u/1/notebook/6bc1b816-b34b-46a0-ad8c-a27bbf4be101');
+    await injectDist(page, content, css);
+    await page.waitForSelector('.gemini-timeline-bar.gv-timeline-empty', { state: 'attached' });
+
+    // SPA navigation from Notebook to a conversation renders the Angular infinite-scroller/user-query transcript.
+    await page.evaluate((markup) => {
+      history.pushState({}, '', '/u/1/app/0863519b1d3f8f2a');
+      document.querySelector('bard-sidenav-content').outerHTML = markup;
+    }, legacyThread);
+
+    await page.waitForFunction(() => {
+      const dots = [...document.querySelectorAll('.timeline-dot')];
+      return document.querySelectorAll('.gemini-timeline-bar').length === 1 &&
+        dots.length === 3 &&
+        dots.every(dot => dot.getBoundingClientRect().height > 0);
+    }, null, { timeout: 4000 });
+
+    const labels = await page.evaluate(() => [...document.querySelectorAll('.timeline-dot')].map(d => d.getAttribute('aria-label')));
+    assert.equal(labels[0], '模式匹配和自再现如果要出题会怎么考？');
+    assert.ok(labels[1] === '[Attachment]' || labels[1] === '【附件】', `unexpected attachment label: ${labels[1]}`);
+    assert.equal(labels[2], '感觉都不太会');
+
+    await page.locator('.timeline-dot').last().click();
+    await page.waitForFunction(() => document.querySelector('infinite-scroller[data-test-id="chat-history-container"]').scrollTop > 300);
+
+    // Reloading the same URL serves the new [data-chat-scrollport] transcript layout and still works.
+    await page.reload();
+    await injectDist(page, content, css);
+    await page.waitForFunction(() => {
+      const dots = [...document.querySelectorAll('.timeline-dot')];
+      return dots.length === 3 &&
+        dots[0].getAttribute('aria-label') === '模式匹配和自再现如果要出题会怎么考？' &&
+        dots[2].getAttribute('aria-label') === '感觉都不太会' &&
+        dots.every(dot => dot.getBoundingClientRect().height > 0);
+    }, null, { timeout: 4000 });
+    await page.locator('.timeline-dot').last().click();
+    await page.waitForFunction(() => document.querySelector('[data-chat-scrollport]').scrollTop > 300);
+  } finally {
+    await browser.close();
+  }
+});

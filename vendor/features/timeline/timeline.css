@@ -197,31 +197,6 @@
   animation: gv-timeline-tick-enter 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.timeline-dot.holding::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: calc(var(--timeline-dot-size) + 8px);
-  height: calc(var(--timeline-dot-size) + 8px);
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--timeline-dot-active-color) inset;
-  opacity: 0.15;
-  animation: timeline-hold-fade var(--timeline-hold-ms) linear forwards;
-  pointer-events: none;
-}
-
-@keyframes timeline-hold-fade {
-  from {
-    opacity: 0.15;
-  }
-
-  to {
-    opacity: 0.85;
-  }
-}
-
 .timeline-tooltip {
   box-sizing: border-box;
   position: fixed;

@@ -135,3 +135,5 @@ The Chinese compact-style label in vendor/locales/zh/messages.json is shortened 
 3.6.0 (2026-12-17) — Updated Gemini selectors in `src/sites.ts` and the catalog adapter, native turn ID and summary extraction for the new transcript DOM.
 
 3.6.1 (2026-12-17) — Updated the Gemini mutation filter in `CatalogTimelineAdapter.ts` to detect delayed first turns while the timeline is empty.
+
+3.6.2 (2026-12-18) — Support both Gemini transcript layouts (the new `[data-chat-scrollport]` / `section[data-test-id="user-query"]` view and the Angular `infinite-scroller` / `user-query` / `model-response` view used when entering conversations from Notebooks) across `src/sites.ts`, `hostTurnId.ts`, `turnHash.ts`, and `CatalogTimelineAdapter.ts`. Remove dead code and unused CSS: `vendor/core/utils/userLatexSource.ts`, unused `isConversationRoute`/`settleMs` paths in `runRouteTimeline.ts`, write-only `Marker` fields in `turnMerge.ts`, write-only `TimelineView.rtl`, overridden `.timeline-dot.holding::before` / `--timeline-hold-ms` / `.timeline-preview-panel-compact`, and unused `scrollElementToAnchor` parameters.

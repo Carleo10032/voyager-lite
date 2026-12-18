@@ -19,8 +19,19 @@ export function hostTurnId(site: string, element: HTMLElement): string | undefin
   }
   if (site === 'gemini') {
     const query = element.closest('section[data-test-id="user-query"]');
-    const id = query?.parentElement?.parentElement?.id;
-    return id && /^[a-f0-9]{16}$/i.test(id) ? id : undefined;
+    if (query) {
+      const id = query.parentElement?.parentElement?.id;
+      return id && /^[a-f0-9]{16}$/i.test(id) ? id : undefined;
+    }
+    if (element.closest('pending-request')) return undefined;
+    const row = element.closest('user-query')?.parentElement;
+    if (
+      row?.parentElement?.matches('infinite-scroller[data-test-id="chat-history-container"]') &&
+      row.id
+    ) {
+      return row.id;
+    }
+    return attr('data-message-id') || attr('data-turn-key');
   }
   return undefined;
 }

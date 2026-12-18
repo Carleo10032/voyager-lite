@@ -79,14 +79,12 @@ export class TimelineMarkerInteractions {
     this.starredOnPress = null;
     this.pressTargetDot = dot;
     this.pressStartPos = { x: event.clientX, y: event.clientY };
-    dot.classList.add('holding');
     this.longPressTimer = window.setTimeout(() => {
       this.longPressTimer = null;
       if (!this.pressTargetDot) return;
       this.options.toggleStar(this.pressTargetDot.dataset.targetTurnId!);
       this.starredOnPress = this.pressTargetDot;
       this.tooltip.refresh(this.pressTargetDot);
-      this.pressTargetDot.classList.remove('holding');
     }, this.longPressDuration);
   };
 
@@ -108,7 +106,6 @@ export class TimelineMarkerInteractions {
   private cancelLongPress(): void {
     if (this.longPressTimer !== null) clearTimeout(this.longPressTimer);
     this.longPressTimer = null;
-    this.pressTargetDot?.classList.remove('holding');
     this.pressTargetDot = null;
     this.pressStartPos = null;
   }

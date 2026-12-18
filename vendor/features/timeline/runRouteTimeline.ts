@@ -10,10 +10,6 @@ export interface RouteTimelineOptions {
   createEngine(previousUrl: string | null): TimelineEngine;
   /** Runs the new engine's startup; the default calls `init()` and ignores its rejection. */
   start?(engine: TimelineEngine): void;
-  /** Routes that get no rail; every route has one when omitted. */
-  isConversationRoute?(href: string): boolean;
-  /** Delay between a path/query change and the rebuilt rail, for hosts that render after routing. */
-  readonly settleMs?: number;
   /** Forward `hashchange` to the engine, so a same-route `#gv-turn-…` link navigates the rail. */
   readonly followHash?: boolean;
   /** Normalizes `location.href` into the identity that owns one TimelineEngine instance. */
@@ -35,11 +31,10 @@ const routeOf = (href: string): string => href.split('#')[0];
 
 /**
  * One timeline per path/query route. A hash-only change keeps the engine; a path or query change
- * destroys it and builds the next one (after `settleMs`, if set). Routes are observed through the
- * shared SPA route watcher, so navigation stays the host's own; nothing here reloads the page.
+ * destroys it and builds the next one. Routes are observed through the shared SPA route watcher,
+ * so navigation stays the host's own; nothing here reloads the page.
  */
 export function runRouteTimeline(options: RouteTimelineOptions): RouteTimeline {
-  const isConversation = options.isConversationRoute ?? (() => true);
   const keyOf = options.routeKey ?? routeOf;
   const start =
     options.start ??
@@ -52,13 +47,7 @@ export function runRouteTimeline(options: RouteTimelineOptions): RouteTimeline {
   let stopped = false;
   let lastHref = location.href;
   let route = keyOf(lastHref);
-  let settleTimer: number | null = null;
 
-  const clearSettleTimer = (): void => {
-    if (settleTimer === null) return;
-    clearTimeout(settleTimer);
-    settleTimer = null;
-  };
   const destroyEngine = (): void => {
     const current = engine;
     engine = null;
@@ -91,23 +80,10 @@ export function runRouteTimeline(options: RouteTimelineOptions): RouteTimeline {
     const next = keyOf(href);
     if (next === route) return;
     route = next;
-    clearSettleTimer();
-    if (!isConversation(href)) {
-      destroyEngine();
-      return;
-    }
     if (engine && options.adoptRoute?.(previousUrl, href, engine)) {
       return;
     }
-    const settleMs = options.settleMs ?? 0;
-    if (settleMs <= 0) {
-      mount(previousUrl);
-      return;
-    }
-    settleTimer = window.setTimeout(() => {
-      settleTimer = null;
-      mount(previousUrl);
-    }, settleMs);
+    mount(previousUrl);
   });
   const onHashChange = (): void => engine?.handleHash();
   if (options.followHash) window.addEventListener('hashchange', onHashChange);
@@ -116,14 +92,13 @@ export function runRouteTimeline(options: RouteTimelineOptions): RouteTimeline {
     if (stopped) return;
     stopped = true;
     options.signal.removeEventListener('abort', stop);
-    clearSettleTimer();
     stopRouteWatcher();
     if (options.followHash) window.removeEventListener('hashchange', onHashChange);
     destroyEngine();
   };
   options.signal.addEventListener('abort', stop, { once: true });
   if (options.signal.aborted) stop();
-  else if (isConversation(lastHref)) mount(null);
+  else mount(null);
 
   return {
     get engine() {

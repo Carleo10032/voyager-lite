@@ -350,10 +350,7 @@ export class VirtualizedTimelineNavigation {
       this.beginPendingNavigation(marker);
       if (shouldCover) this.setCurtain(true);
       this.pendingNavigationProbed = true;
-      scrollElementToAnchor(
-        this.getScrollTarget(resolved.element), resolved.element,
-        this.getScrollTop(), viewportHeight, 'instant',
-      );
+      scrollElementToAnchor(this.getScrollTarget(resolved.element), resolved.element);
       this.schedulePendingNavigationHop(shouldCover ? VEIL_HOP_MS : PENDING_NAVIGATION_HOP_MS);
       return;
     }
@@ -466,7 +463,7 @@ export class VirtualizedTimelineNavigation {
       this.pendingDestination = destination;
       this.pendingLastHeight = scrollHeight;
       if (Math.abs(diff) > 2) {
-        scrollElementToAnchor(target, resolved.element, offset, this.getViewportHeight(), 'instant');
+        scrollElementToAnchor(target, resolved.element);
       }
       const settled =
         resolved.mounted &&
@@ -520,7 +517,7 @@ export class VirtualizedTimelineNavigation {
         return;
       }
       this.pendingStableReads = 0;
-      scrollElementToAnchor(target, resolved.element, offset, this.getViewportHeight(), 'instant');
+      scrollElementToAnchor(target, resolved.element);
       this.schedulePendingNavigationHop();
       return;
     }

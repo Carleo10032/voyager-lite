@@ -138,9 +138,6 @@ export function elementCenterDestination(target: HTMLElement | Window, element: 
 export function scrollElementToAnchor(
   target: HTMLElement | Window,
   element: HTMLElement,
-  _scrollTop: number,
-  _viewportHeight: number,
-  behavior: ScrollBehavior = 'instant',
 ): void {
-  applyScroll(target, elementCenterDestination(target, element), behavior);
+  applyScroll(target, elementCenterDestination(target, element), 'instant');
 }

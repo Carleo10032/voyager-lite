@@ -33,8 +33,6 @@ export interface Marker {
   summary: string;
   attachmentPlaceholder?: boolean;
   displaySummary?: string;
-  starred: boolean;
-  starredAt?: number;
   /** Last-seen element; disconnected once the host virtualizes the turn out. */
   element: HTMLElement;
   /** Last-known center offset within the scroll target; reused while unmounted. */
@@ -45,7 +43,6 @@ export interface Marker {
    * above it.
    */
   measuredAt?: number;
-  dotElement: HTMLButtonElement | null;
 }
 
 export interface MountedTurn {
@@ -527,10 +524,8 @@ export function mergeMountedTurns(
       summary: entry.summary,
       attachmentPlaceholder: entry.attachmentPlaceholder,
       displaySummary: entry.displaySummary,
-      starred: false,
       element: entry.element,
       center: entry.center,
-      dotElement: null,
     };
   };
 

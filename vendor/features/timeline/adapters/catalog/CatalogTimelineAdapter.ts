@@ -228,7 +228,10 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
     ) {
       return;
     }
-    if (button.getAttribute('data-testid') !== 'user-turn-edit-submit') return;
+    const isNewSubmit = button.getAttribute('data-testid') === 'user-turn-edit-submit';
+    const updateHost = !isNewSubmit ? button.closest('.update-button') : null;
+    const isLegacySubmit = !!updateHost && !updateHost.classList?.contains('gem-button-disabled');
+    if (!isNewSubmit && !isLegacySubmit) return;
     this.truncateBranch('gemini', button as HTMLElement);
   };
   private isGrokVersionButton(button: Element): boolean {

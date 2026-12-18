@@ -123,7 +123,6 @@ export class TimelineView {
 
   previewPanel: TimelinePreviewPanel | null = null;
 
-  rtl = false;
   private destroyed = false;
   private resizeObserver: ResizeObserver | null = null;
   private styleElement: HTMLStyleElement | null = null;

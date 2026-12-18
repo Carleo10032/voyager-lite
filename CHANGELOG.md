@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.6.2 — 2026-12-18
+
+- Restore Gemini timeline support when opening conversations from Notebooks (where Gemini still renders the Angular `infinite-scroller` / `user-query` / `model-response` transcript until a page reload) while keeping full support for the new `[data-chat-scrollport]` / `section[data-test-id="user-query"]` layout.
+- Clean up remaining dead code and unused CSS: remove unused `vendor/core/utils/userLatexSource.ts`, unreachable `isConversationRoute`/`settleMs` branches in `runRouteTimeline.ts`, write-only `Marker` fields (`dotElement`, `starred`, `starredAt`) in `turnMerge.ts`, write-only `TimelineView.rtl`, overridden `.timeline-dot.holding::before` CSS / `--timeline-hold-ms` token / `.timeline-preview-panel-compact` class, and unused `scrollElementToAnchor` parameters.
+
 ## 3.6.1 — 2026-12-17
 
 - Recover the first Gemini timeline marker without a reload when a hidden conversation becomes visible via a class change or Gemini adds its query identifier late. Stop watching these extra attributes once markers appear.

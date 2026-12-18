@@ -141,9 +141,20 @@ test('in-place hostTurnId assignment on the same DOM element upgrades without du
 });
 
 test('Gemini uses the exchange ID and ignores temporary wrapper IDs',()=>{
- const query=id=>({closest:()=>({parentElement:{parentElement:{id}}})});
+ const query=id=>({closest:sel=>sel==='section[data-test-id="user-query"]'?{parentElement:{parentElement:{id}}}:null});
  assert.equal(hostTurnId('gemini',query('0833f2e5af479d03')),'0833f2e5af479d03');
  assert.equal(hostTurnId('gemini',query('temp-pending')),undefined);
+
+ const legacyScroller={matches:sel=>sel==='infinite-scroller[data-test-id="chat-history-container"]'};
+ const legacyQuery=(id,pending=false)=>({
+  closest:sel=>{
+   if(sel==='pending-request') return pending?{}:null;
+   if(sel==='user-query') return {parentElement:{id,parentElement:legacyScroller}};
+   return null;
+  },
+ });
+ assert.equal(hostTurnId('gemini',legacyQuery('cfb42f4dc8935688')),'cfb42f4dc8935688');
+ assert.equal(hostTurnId('gemini',legacyQuery('cfb42f4dc8935688',true)),undefined);
 });
 
 test('CatalogTimelineAdapter seamlessly transitions a pending Gemini turn into committed turn with reply preview',()=>{
