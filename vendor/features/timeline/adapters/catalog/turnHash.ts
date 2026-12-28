@@ -86,29 +86,48 @@ function pickVisibleTextRoot(element: Element): Element {
   return visible ?? element;
 }
 
-function cleanText(node: Node, isRoot = true, includeAriaHidden = false): string {
-  if (node.nodeType === 3) return node.nodeValue ?? '';
-  if (!(node instanceof Element)) return node.textContent ?? '';
-  if (!isRoot && isExcludedTextNode(node, includeAriaHidden)) return '';
+function collectText(
+  node: Node,
+  isRoot: boolean,
+  includeAriaHidden: boolean,
+  budget: { text: string; limit: number },
+): void {
+  if (budget.text.length >= budget.limit) return;
+  if (node.nodeType === 3) {
+    budget.text += node.nodeValue ?? '';
+    return;
+  }
+  if (!(node instanceof Element)) {
+    budget.text += node.textContent ?? '';
+    return;
+  }
+  if (!isRoot && isExcludedTextNode(node, includeAriaHidden)) return;
   if (!node.childNodes || node.childNodes.length === 0) {
-    return node.tagName === 'BR' ? ' ' : (node.textContent ?? '');
+    budget.text += node.tagName === 'BR' ? ' ' : (node.textContent ?? '');
+    return;
   }
   const pad = !isRoot && BLOCK_TEXT_TAGS.has(node.tagName) ? ' ' : '';
-  let text = pad;
+  if (pad) budget.text += pad;
   for (const child of Array.from(node.childNodes)) {
+    if (budget.text.length >= budget.limit) break;
     if (child.nodeType === 8 || child.nodeType === 7) continue;
-    text += cleanText(child, false, includeAriaHidden);
+    collectText(child, false, includeAriaHidden, budget);
   }
-  return text + pad;
+  if (pad && budget.text.length < budget.limit) budget.text += pad;
 }
 
 /** The mounted turn's normalized DOM text is its shared summary and hash input. */
-export function turnSummary(element: Element): string {
+export function turnSummary(element: Element, maxLength?: number): string {
   // Strip host screen-reader labels (e.g. Gemini "你说", Grok "你") and hidden duplicate copies.
   const content = pickVisibleTextRoot(element);
-  const primary = cleanText(content, true, false).replace(/\s+/g, ' ').trim();
-  if (primary) return primary;
-  return cleanText(content, true, true).replace(/\s+/g, ' ').trim();
+  const limit = maxLength && maxLength > 0 ? maxLength + 64 : Infinity;
+  const extract = (includeAriaHidden: boolean): string => {
+    const budget = { text: '', limit };
+    collectText(content, true, includeAriaHidden, budget);
+    const normalized = budget.text.replace(/\s+/g, ' ').trim();
+    return limit < Infinity ? normalized.slice(0, maxLength) : normalized;
+  };
+  return extract(false) || extract(true);
 }
 
 /** Keep attachment-only user turns visible without changing assistant summaries. */

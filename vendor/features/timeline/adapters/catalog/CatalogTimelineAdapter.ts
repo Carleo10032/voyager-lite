@@ -63,6 +63,10 @@ export class CatalogTimelineAdapter implements TimelineAdapter {
 const THREAD_ANCHOR_ATTR = 'data-gv-thread-anchor';
 const THREAD_ANCHOR_LAYER_ATTR = 'data-gv-thread-anchor-layer';
 const THREAD_ANCHOR_SELECTOR = `div[${THREAD_ANCHOR_ATTR}]`;
+/** Assistant reply previews only show ~2 lines in tooltips; stop walking DOM early. */
+const ASSISTANT_SUMMARY_MAX_CHARS = 240;
+/** Once a streaming reply has enough preview text, skip further additive-only recalcs. */
+const ASSISTANT_SUMMARY_SUFFICIENT_CHARS = 160;
 
 class CatalogTimelineTurnSource implements TimelineTurnSource {
   get root(): HTMLElement | null {
@@ -191,6 +195,7 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
   }
 
   private known: Marker[] = [];
+  private sampledAssistantReplies = new WeakMap<HTMLElement, string>();
   private lastGrokRid: string | null | undefined = undefined;
   private lastMirrorTurnsChanged = false;
   private onMirrorUpdated: ((turnsChanged: boolean) => void) | null = null;
@@ -604,7 +609,18 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
           !!(element.compareDocumentPosition(candidate) & Node.DOCUMENT_POSITION_FOLLOWING) &&
           (!next || !!(candidate.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING)),
       );
-      if (reply) result.set(element, turnSummary(reply));
+      if (reply) {
+        const cached = this.sampledAssistantReplies.get(reply);
+        if (cached !== undefined) {
+          result.set(element, cached);
+        } else {
+          const summary = turnSummary(reply, ASSISTANT_SUMMARY_MAX_CHARS);
+          if (summary.length >= ASSISTANT_SUMMARY_SUFFICIENT_CHARS) {
+            this.sampledAssistantReplies.set(reply, summary);
+          }
+          result.set(element, summary);
+        }
+      }
     });
     return result;
   }
@@ -654,9 +670,10 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
   }
 
   shouldRefresh(records: MutationRecord[]): boolean {
+    const assistantSelector = this.config.assistantTurnSelector || '';
     const selectors = [
       this.config.turnSelector,
-      this.config.assistantTurnSelector,
+      assistantSelector,
       this.config.threadMirror ? `[${THREAD_ANCHOR_LAYER_ATTR}], ${THREAD_ANCHOR_SELECTOR}` : '',
     ]
       .filter(Boolean)
@@ -672,6 +689,18 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
           }
         }
         return togglesVisibility(record) && this.touchesSelector(record.target, selectors);
+      }
+      // Fast-path streaming mutations inside an assistant reply: avoid running expensive :has()
+      // user selectors on every token and skip recalcs once the reply preview is already full.
+      if (assistantSelector && targetEl) {
+        const reply = targetEl.closest<HTMLElement>(assistantSelector);
+        if (reply) {
+          if (record.type === 'childList' && record.removedNodes.length > 0) {
+            this.sampledAssistantReplies.delete(reply);
+            return true;
+          }
+          return !this.sampledAssistantReplies.has(reply);
+        }
       }
       return (
         !!targetEl?.closest(selectors) ||
@@ -691,6 +720,7 @@ class CatalogTimelineTurnSource implements TimelineTurnSource {
     }
     this.originalStamps.clear();
     this.known = [];
+    this.sampledAssistantReplies = new WeakMap();
     this.lastGrokRid = undefined;
   }
 }

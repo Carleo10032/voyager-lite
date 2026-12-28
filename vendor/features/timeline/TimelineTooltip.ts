@@ -21,6 +21,9 @@ export class TimelineTooltip {
   private readonly tooltipHideDelay = 100;
   private tooltipHideTimer: number | null = null;
   private tooltipDotId: string | null = null;
+  private lastRenderKey: string | null = null;
+  private lastPlacementKey: string | null = null;
+  private lastRenderedHeight = 0;
   private showRafId: number | null = null;
 
   constructor(
@@ -55,6 +58,9 @@ export class TimelineTooltip {
     this.tooltipHideTimer = null;
     if (this.showRafId !== null) cancelAnimationFrame(this.showRafId);
     this.showRafId = null;
+    this.lastRenderKey = null;
+    this.lastPlacementKey = null;
+    this.lastRenderedHeight = 0;
     this.element?.remove();
     this.element = null;
   }
@@ -84,9 +90,11 @@ export class TimelineTooltip {
     return new DOMRect(center - width / 2, rect.top, width, rect.height);
   }
 
-  private computePlacementInfo(dot: HTMLElement): { placement: 'left' | 'right'; width: number } {
+  private computePlacementInfo(
+    dot: HTMLElement,
+    dotRect = this.previewAnchorRect(dot),
+  ): { placement: 'left' | 'right'; width: number; dotRect: DOMRect } {
     const tip = this.element || document.body;
-    const dotRect = this.previewAnchorRect(dot);
     const vw = window.innerWidth;
     const gap = RULER_PREVIEW_GAP;
     const viewportPad = 8;
@@ -124,7 +132,25 @@ export class TimelineTooltip {
       width = tiers.find((t) => t <= hardMax2) || Math.max(120, Math.min(hardMax2, minW));
     }
     width = Math.max(120, Math.min(width, maxW));
-    return { placement, width };
+    return { placement, width, dotRect };
+  }
+
+  private placementKeyFor(
+    dotRect: DOMRect,
+    placement: 'left' | 'right',
+    width: number,
+  ): string {
+    return `${Math.round(dotRect.left)},${Math.round(dotRect.top)},${Math.round(dotRect.width)},${Math.round(dotRect.height)},${placement},${Math.floor(width)}`;
+  }
+
+  private renderKeyFor(
+    id: string,
+    starred: boolean,
+    width: number,
+    userText: string,
+    assistantText: string,
+  ): string {
+    return `${id}\0${starred ? '1' : '0'}\0${Math.floor(width)}\0${userText}\0${assistantText}`;
   }
 
   show(dot: DotElement): void {
@@ -146,7 +172,8 @@ export class TimelineTooltip {
     this.tooltipDotId = dotId;
     const p = this.computePlacementInfo(dot);
     const height = this.renderTooltipContent(dot, p.width);
-    this.placeTooltipAt(dot, p.placement, p.width, height);
+    this.placeTooltipAt(p.dotRect, p.placement, p.width, height);
+    this.lastPlacementKey = this.placementKeyFor(p.dotRect, p.placement, p.width);
     tip.setAttribute('aria-hidden', 'false');
     if (alreadyVisible) return;
     if (this.showRafId === null) {
@@ -158,14 +185,13 @@ export class TimelineTooltip {
   }
 
   private placeTooltipAt(
-    dot: HTMLElement,
+    dotRect: DOMRect,
     placement: 'left' | 'right',
     width: number,
     height: number,
   ): void {
     if (!this.element) return;
     const tip = this.element;
-    const dotRect = this.previewAnchorRect(dot);
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const gap = RULER_PREVIEW_GAP;
@@ -209,18 +235,33 @@ export class TimelineTooltip {
   refresh(dot: DotElement): void {
     if (!this.element) return;
     const tip = this.element;
-    tip.setAttribute('dir', 'auto');
     if (!tip.classList.contains('visible')) return;
     const p = this.computePlacementInfo(dot);
-    const height = this.renderTooltipContent(dot, p.width);
-    this.placeTooltipAt(dot, p.placement, p.width, height);
+    const id = dot.dataset.targetTurnId || '';
+    const content = this.options.getContent(dot);
+    const userText = content.summary || (dot.getAttribute('aria-label') || '').trim();
+    const assistantText = content.assistantSummary.trim();
+    const renderKey = this.renderKeyFor(id, content.starred, p.width, userText, assistantText);
+    const placementKey = this.placementKeyFor(p.dotRect, p.placement, p.width);
+    if (renderKey === this.lastRenderKey && placementKey === this.lastPlacementKey) return;
+    tip.setAttribute('dir', 'auto');
+    const height =
+      renderKey === this.lastRenderKey
+        ? this.lastRenderedHeight
+        : this.renderTooltipContent(dot, p.width, content);
+    this.placeTooltipAt(p.dotRect, p.placement, p.width, height);
+    this.lastPlacementKey = placementKey;
   }
 
-  private renderTooltipContent(dot: DotElement, width: number): number {
+  private renderTooltipContent(
+    dot: DotElement,
+    width: number,
+    preloaded?: TimelineTooltipContent,
+  ): number {
     const tip = this.element;
     if (!tip) return 0;
 
-    const content = this.options.getContent(dot);
+    const content = preloaded ?? this.options.getContent(dot);
     const id = dot.dataset.targetTurnId || '';
     const userText = content.summary || (dot.getAttribute('aria-label') || '').trim();
     const prompt = document.createElement('div');
@@ -244,7 +285,10 @@ export class TimelineTooltip {
       [prompt.textContent, assistantText].filter(Boolean).join('\n'),
     );
     tip.style.width = `${Math.floor(width)}px`;
-    return tip.offsetHeight || (assistantText ? 70 : 42);
+    const height = tip.offsetHeight || (assistantText ? 70 : 42);
+    this.lastRenderKey = this.renderKeyFor(id, content.starred, width, userText, assistantText);
+    this.lastRenderedHeight = height;
+    return height;
   }
 
   hide(immediate = false): void {
@@ -257,6 +301,9 @@ export class TimelineTooltip {
       this.element!.classList.remove('visible');
       this.element!.setAttribute('aria-hidden', 'true');
       this.tooltipDotId = null;
+      this.lastRenderKey = null;
+      this.lastPlacementKey = null;
+      this.lastRenderedHeight = 0;
       this.tooltipHideTimer = null;
     };
     if (immediate) return doHide();

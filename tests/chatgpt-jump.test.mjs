@@ -268,6 +268,93 @@ test('ChatGPT thread mirror reads November rows layout beyond 300 provider ances
   assert.equal(container.querySelector('[data-gv-thread-anchor-layer]'), null);
 });
 
+test('ChatGPT thread mirror reads nested props.list.rows and decoupled ancestor rows/entries fibers', () => {
+  const dom = createMiniDom();
+  const messages = [];
+  const location = { pathname: '/g/g-p-proj/c/conv-nested', origin: 'https://chatgpt.com', href: 'https://chatgpt.com/g/g-p-proj/c/conv-nested' };
+  const window = {
+    location,
+    postMessage: (data, origin) => messages.push({ data, origin }),
+    addEventListener() {},
+    removeEventListener() {},
+    setTimeout,
+    clearTimeout,
+    setInterval() { return 1; },
+  };
+  const scope = {
+    module: { exports: {} },
+    __voyagerLiteTestMode: true,
+    window,
+    location,
+    document: dom.document,
+    Element: dom.Element,
+    HTMLElement: dom.HTMLElement,
+    getComputedStyle: el => ({ display: el.style.display || 'block', flexDirection: 'column' }),
+    MutationObserver: class { observe() {} },
+  };
+  vm.runInNewContext(mirrorBundle.outputFiles[0].text, scope);
+  const { syncThreadMirror } = scope.module.exports;
+
+  const page = dom.document.createElement('div');
+  page.setAttribute('data-app-shell-active-page', 'true');
+  const main = dom.document.createElement('main');
+  const container = dom.document.createElement('div');
+  const row = dom.document.createElement('div');
+  row.setAttribute('data-turn-key', 'k5');
+  container.appendChild(row);
+  main.appendChild(container);
+  page.appendChild(main);
+  dom.document.body.appendChild(page);
+
+  const entry = (id, text) => ({
+    turnKey: id,
+    turn: { items: [{ messageId: id, message: text }] },
+  });
+  const rows = [entry('k1', 'turn one'), entry('k5', 'turn five'), entry('k9', 'turn nine')];
+  const layout = { turnKeys: ['k1', 'k5', 'k9'], topOffsetsPx: [0, 33718, 94711], heightsPx: [33103, 16738, 3698] };
+  const rootFiber = {};
+  rootFiber.stateNode = { current: rootFiber };
+
+  // Case 1: ChatGPT December 2026 layout — inner fiber holds `layout` ref and `props.list.rows`.
+  const ownerFiber = {
+    memoizedProps: { conversationId: 'conv-nested', scrollStateConversationId: 'conv-nested', isConversationLoading: false },
+    return: rootFiber,
+  };
+  const innerListFiber = {
+    memoizedProps: { list: { rows }, environment: {} },
+    memoizedState: {
+      memoizedState: { current: { turnKeys: ['k1', 'k5', 'k9'] } }, // unrelated ref without topOffsetsPx
+      next: { memoizedState: { current: layout } },
+    },
+    child: { tag: 5, stateNode: container },
+    return: ownerFiber,
+  };
+  row['__reactFiber$test'] = { return: innerListFiber };
+
+  assert.equal(syncThreadMirror(), 3);
+  const anchors = container.querySelectorAll('div[data-gv-thread-anchor]');
+  assert.equal(anchors.length, 3);
+  assert.equal(anchors[0].style.top, '0px');
+  assert.equal(anchors[1].style.top, '33718px');
+  assert.equal(anchors[1].getAttribute('data-gv-text'), 'turn five');
+  assert.equal(anchors[2].style.top, '94711px');
+  assert.equal(anchors[2].getAttribute('data-gv-text'), 'turn nine');
+
+  // Case 2: Decoupled fibers — inner fiber has ONLY layout ref, ancestor fiber holds `rows`.
+  const parentRowsFiber = { memoizedProps: { rows }, return: ownerFiber };
+  const layoutOnlyFiber = {
+    memoizedProps: { environment: {} },
+    memoizedState: { memoizedState: { current: { ...layout, topOffsetsPx: [0, 34000, 95000] } } },
+    child: { tag: 5, stateNode: container },
+    return: parentRowsFiber,
+  };
+  row['__reactFiber$test'] = { return: layoutOnlyFiber };
+
+  assert.equal(syncThreadMirror(), 3);
+  assert.equal(anchors[1].style.top, '34000px');
+  assert.equal(anchors[2].style.top, '95000px');
+});
+
 test('readTurns keeps missing turn position without borrowing another turn text, and fills once matched', () => {
   const dom = createMiniDom();
   const scope = {
@@ -1180,5 +1267,75 @@ test('CatalogTimelineAdapter mayChangeTurnCount skips pure assistant streaming a
     fn({ source: win, origin: location.origin, data: { __gvType: 'gv-thread-updated', conversationId: 'stream-1', ready: true, turnsChanged: true } });
   }
   assert.deepEqual(mirrorSignals, [false, true]);
+  adapter.turns.stop();
+});
+
+test('streaming replies stop assistant preview DOM walk early and skip redundant shouldRefresh mutations', () => {
+  const dom = createMiniDom();
+  let computedStyleCalls = 0;
+  const scope = {
+    module: { exports: {} },
+    location: { href: 'https://claude.ai/chat/stream-perf', pathname: '/chat/stream-perf', origin: 'https://claude.ai' },
+    window: { scrollY: 0, innerHeight: 800, addEventListener() {}, removeEventListener() {} },
+    document: dom.document,
+    Node: dom.Node,
+    Element: dom.Element,
+    HTMLElement: dom.HTMLElement,
+    HTMLFormElement: class {},
+    MutationObserver: class { observe() {} disconnect() {} },
+    getComputedStyle: (el) => {
+      computedStyleCalls++;
+      return { display: el.style?.display || 'block', visibility: 'visible', flexDirection: 'column', overflowY: 'visible' };
+    },
+  };
+  vm.runInNewContext(adapterBundle.outputFiles[0].text, scope);
+  const { CatalogTimelineAdapter } = scope.module.exports;
+
+  const user = dom.document.createElement('div');
+  user.setAttribute('data-testid', 'user-message');
+  user.textContent = 'Explain optical systems';
+  const reply = dom.document.createElement('div');
+  reply.setAttribute('class', 'font-claude-message');
+  // Build a huge reply with 500 child spans (simulating KaTeX / markdown streaming)
+  for (let i = 0; i < 500; i++) {
+    const span = dom.document.createElement('span');
+    span.textContent = `token-${i} `;
+    reply.appendChild(span);
+  }
+  dom.document.body.appendChild(user);
+  dom.document.body.appendChild(reply);
+
+  const adapter = new CatalogTimelineAdapter({
+    siteId: 'claude',
+    siteLabel: 'Claude',
+    turnSelector: '[data-testid="user-message"]',
+    assistantTurnSelector: '.font-claude-message',
+    position: 'right',
+    pluginId: 'lite.claude',
+    coachmarkId: 'lite-timeline',
+  }, { observe() {}, canStar: () => true });
+
+  computedStyleCalls = 0;
+  const snap = adapter.turns.read([]);
+  assert.equal(snap.markers.length, 1);
+  assert.ok(snap.markers[0].assistantSummary.length >= 160 && snap.markers[0].assistantSummary.length <= 240);
+  assert.ok(computedStyleCalls < 120, `early-stop turnSummary should not walk all 500 nodes (called ${computedStyleCalls} times)`);
+
+  // Once preview is populated (>= 160 chars), additive streaming mutations inside reply are skipped.
+  const added = dom.document.createElement('span');
+  assert.equal(
+    adapter.turns.shouldRefresh([{ type: 'childList', target: reply, addedNodes: [added], removedNodes: [] }]),
+    false,
+  );
+  assert.equal(
+    adapter.turns.shouldRefresh([{ type: 'characterData', target: reply.children[0], addedNodes: [], removedNodes: [] }]),
+    false,
+  );
+
+  // Removing nodes inside reply (e.g. regeneration) invalidates the cache and triggers refresh.
+  assert.equal(
+    adapter.turns.shouldRefresh([{ type: 'childList', target: reply, addedNodes: [], removedNodes: [reply.children[0]] }]),
+    true,
+  );
   adapter.turns.stop();
 });

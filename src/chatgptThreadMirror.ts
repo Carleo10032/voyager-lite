@@ -133,12 +133,20 @@ function committedFiberOf(row: Element): Dict | null {
   return current && current !== root ? asDict(fiber?.alternate) : fiber;
 }
 
+function readEntries(props: Dict | null): unknown[] | null {
+  if (!props) return null;
+  const list = asDict(props.list);
+  return ([props.rows, props.entries, list?.rows, list?.entries].find(Array.isArray) as unknown[]) ?? null;
+}
+
 function findThreadList(): ThreadList | null {
   const root = activeRoot();
   const row = root?.querySelector(TURN_KEY_SELECTOR);
   if (!row) return null;
+  const rowKey = row.getAttribute('data-turn-key') ?? '';
   let fiber = committedFiberOf(row);
-  let found: ThreadList | null = null;
+  let matchedLayout: { layout: ThreadLayout; container: HTMLElement } | null = null;
+  let matchedEntries: unknown[] | null = null;
   let conversationId: string | null = null;
   let resolvedScrollOwner: string | null = null;
   const routeId = routeConversationId();
@@ -165,34 +173,33 @@ function findThreadList(): ThreadList | null {
     ) {
       resolvedScrollOwner = props.scrollStateConversationId;
     }
-    // Generic virtualizer exposes turn records as `rows`; parent still exposes `entries`.
-    const entries = Array.isArray(props?.rows)
-      ? props.rows
-      : Array.isArray(props?.entries)
-        ? props.entries
-        : null;
-    if (!found && entries) {
+    // Generic virtualizer exposes turn records via `list.rows`, `rows`, or ancestor `entries`.
+    const entries = readEntries(props);
+    if (!matchedLayout) {
       const layout = readLayout(fiber);
       const container = layout ? hostNodeOf(fiber) : null;
-      if (
-        layout &&
-        container?.contains(row) &&
-        layout.turnKeys.includes(row.getAttribute('data-turn-key') ?? '')
-      ) {
-        found = { entries, layout, container, conversationId: null };
+      if (layout && container?.contains(row) && layout.turnKeys.includes(rowKey)) {
+        matchedLayout = { layout, container };
+        if (entries) matchedEntries = entries;
       }
+    } else if (!matchedEntries && entries) {
+      matchedEntries = entries;
     }
     fiber = asDict(fiber.return);
   }
-  if (!found) return null;
+  if (!matchedLayout || !matchedEntries) return null;
   if (conversationId && expected && conversationId !== expected) {
     if (!conversationId.startsWith('local-chatgpt:') || resolvedScrollOwner !== expected) {
       return null;
     }
   }
   if (root?.closest('[data-app-shell-active-page]') && expected && !conversationId) return null;
-  found.conversationId = routeId ?? conversationId;
-  return found;
+  return {
+    entries: matchedEntries,
+    layout: matchedLayout.layout,
+    container: matchedLayout.container,
+    conversationId: routeId ?? conversationId,
+  };
 }
 
 function attachmentNames(item: Dict): string[] {
@@ -383,7 +390,7 @@ function observeContainerResize(container: HTMLElement, onResize: () => void): v
   }
 }
 
-let flushMirror: (() => void) | null = null;
+let scheduleMirror: (() => void) | null = null;
 
 function publishThread(
   root: HTMLElement | null,
@@ -434,7 +441,7 @@ export function syncThreadMirror(): number {
     return 0;
   }
   const { layout, entries, container } = list;
-  if (flushMirror) observeContainerResize(container, flushMirror);
+  if (scheduleMirror) observeContainerResize(container, scheduleMirror);
   const sig = layoutSignature(layout);
   const inputs = [
     root,
@@ -518,7 +525,7 @@ export function installThreadMirror(): ThreadMirrorHandle | null {
     if (!enabled || destroyed || scheduledTimer !== null) return;
     scheduledTimer = window.setTimeout(run, SYNC_DELAY_MS);
   };
-  flushMirror = run;
+  scheduleMirror = schedule;
 
   const isOwnMutation = (m: MutationRecord): boolean => {
     const target = m.target instanceof Element ? m.target : m.target.parentElement;
@@ -594,7 +601,7 @@ export function installThreadMirror(): ThreadMirrorHandle | null {
     enabled = false;
     stopRunning();
     window.removeEventListener('message', onControlMessage);
-    flushMirror = null;
+    scheduleMirror = null;
     delete scope.__voyagerLiteThreadMirrorInstalled;
   };
 
