@@ -46,11 +46,16 @@ export class TimelineTooltip {
   }
 
   refreshCurrent(): void {
-    if (!this.element?.classList.contains('visible')) return;
-    const dot =
-      this.bar.querySelector<DotElement>('.timeline-dot:hover') ??
-      this.bar.querySelector<DotElement>('.timeline-dot:focus');
-    if (dot) this.refresh(dot);
+    if (!this.element?.classList.contains('visible') || this.tooltipHideTimer !== null) return;
+    const hovered = this.bar.querySelector<DotElement>('.timeline-dot:hover');
+    if (hovered) {
+      this.refresh(hovered);
+      return;
+    }
+    const focused = this.bar.querySelector<DotElement>('.timeline-dot:focus');
+    if (focused && focused.dataset.targetTurnId === this.tooltipDotId) {
+      this.refresh(focused);
+    }
   }
 
   destroy(): void {

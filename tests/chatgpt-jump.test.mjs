@@ -1339,3 +1339,107 @@ test('streaming replies stop assistant preview DOM walk early and skip redundant
   );
   adapter.turns.stop();
 });
+
+test('TimelineTooltip.refreshCurrent does not jump to another focused dot while hiding after mouse leave', async () => {
+  const tipBundle = await build({
+    entryPoints: ['vendor/features/timeline/TimelineTooltip.ts'],
+    bundle: true,
+    write: false,
+    format: 'cjs',
+    platform: 'node',
+  });
+  const dom = createMiniDom();
+  let hoveredDot = null;
+  let focusedDot = null;
+  let nextTimer = 1;
+  const timers = new Map();
+  const makeDot = (id, top) => {
+    const el = dom.document.createElement('button');
+    el.dataset = { targetTurnId: id };
+    el.classList = {
+      set: new Set(['timeline-dot']),
+      add(c) { this.set.add(c); },
+      remove(c) { this.set.delete(c); },
+      contains(c) { return this.set.has(c); },
+    };
+    el.getBoundingClientRect = () => ({ left: 20, right: 40, top, bottom: top + 16, width: 20, height: 16 });
+    return el;
+  };
+  const topDot = makeDot('turn-top', 100);
+  const bottomDot = makeDot('turn-bottom', 500);
+  const bar = dom.document.createElement('div');
+  bar.classList = { contains: () => false };
+  bar.querySelector = (sel) => {
+    if (sel === '.timeline-dot:hover') return hoveredDot;
+    if (sel === '.timeline-dot:focus') return focusedDot;
+    return null;
+  };
+  dom.document.body.appendChild(bar);
+  const origCreate = dom.document.createElement;
+  dom.document.createElement = (tag) => {
+    const el = origCreate(tag);
+    el.classList = {
+      set: new Set(),
+      add(c) { this.set.add(c); },
+      remove(c) { this.set.delete(c); },
+      contains(c) { return this.set.has(c); },
+    };
+    el.replaceChildren = (...nodes) => { el.childNodes = []; nodes.forEach(n => el.appendChild(n)); };
+    el.offsetHeight = 60;
+    return el;
+  };
+  const win = {
+    innerWidth: 1200,
+    innerHeight: 800,
+    setTimeout(fn) { const id = nextTimer++; timers.set(id, fn); return id; },
+    clearTimeout(id) { timers.delete(id); },
+  };
+  const scope = {
+    module: { exports: {} },
+    window: win,
+    document: dom.document,
+    DOMRect: class { constructor(x, y, w, h) { this.left = x; this.top = y; this.width = w; this.height = h; this.right = x + w; this.bottom = y + h; } },
+    requestAnimationFrame: (fn) => { fn(); return 1; },
+    cancelAnimationFrame() {},
+    setTimeout: win.setTimeout,
+    clearTimeout: win.clearTimeout,
+    getComputedStyle: () => ({ getPropertyValue: () => '', width: '10px' }),
+  };
+  vm.runInNewContext(tipBundle.outputFiles[0].text, scope);
+  const { TimelineTooltip } = scope.module.exports;
+
+  const tooltip = new TimelineTooltip(bar, {
+    getContext: () => ({ style: 'dots', previewOpen: false, position: 'left' }),
+    getContent: (dot) => ({
+      summary: dot === topDot ? 'Top prompt' : 'Bottom prompt',
+      assistantSummary: dot === topDot ? 'Top reply' : 'Bottom reply',
+      starred: false,
+    }),
+  });
+
+  // Bottom dot retains focus from an earlier click; user hovers top dot.
+  focusedDot = bottomDot;
+  hoveredDot = topDot;
+  tooltip.show(topDot);
+  const tipEl = dom.document.querySelector('[role="tooltip"]');
+  assert.ok(tipEl.classList.contains('visible'));
+  assert.ok(tipEl.getAttribute('aria-label').includes('Top prompt'));
+
+  // Mouse leaves top dot -> hide() starts 100ms timer, :hover becomes null while :focus is still bottomDot.
+  hoveredDot = null;
+  tooltip.hide();
+  // Streaming recalc triggers refreshCurrent() during the 100ms hide window.
+  tooltip.refreshCurrent();
+  assert.ok(tipEl.getAttribute('aria-label').includes('Top prompt'), 'must not jump to focused bottom dot while hiding');
+  assert.ok(!tipEl.getAttribute('aria-label').includes('Bottom prompt'));
+
+  // Even without hide(), losing :hover must not teleport tooltip to a different :focus dot.
+  for (const fn of [...timers.values()]) fn();
+  hoveredDot = topDot;
+  tooltip.show(topDot);
+  hoveredDot = null;
+  tooltip.refreshCurrent();
+  assert.ok(tipEl.getAttribute('aria-label').includes('Top prompt'));
+
+  tooltip.destroy();
+});
